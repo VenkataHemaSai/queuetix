@@ -7,10 +7,12 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { buildLayout } from "../../../shared/seat-layout.js";
-import { EventDetail, Events } from "./events/EventPages.jsx";
+import { EventDetail } from "./events/EventPages.jsx";
+import { Events } from "./events/Discovery.jsx";
 import { SeatMap } from "./events/SeatMap.jsx";
 import { OrganizerEvent } from "./events/OrganizerPages.jsx";
 import { Account, Login, OrganizerOnly } from "./auth/AuthPages.jsx";
@@ -159,7 +161,12 @@ test("event detail displays factual publication and no booking affordance after 
     style: "currency",
     currency: "INR",
   }).format(199.99);
-  expect(screen.getByText(price, { exact: true })).toBeTruthy();
+  expect(
+    within(screen.getByRole("region", { name: "Seating preview" })).getByText(
+      price,
+      { exact: true },
+    ),
+  ).toBeTruthy();
 });
 
 const organizerDraft = {
@@ -206,11 +213,16 @@ test("an organizer saves the INR amount in paise and confirms the resulting revi
     return { event: draft };
   });
   showOrganizerDraft();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Edit Event details" }),
+  );
   const title = await screen.findByLabelText("Title");
   fireEvent.change(title, { target: { value: "New title" } });
+  fireEvent.click(screen.getByRole("button", { name: "Seating & prices" }));
   fireEvent.change(screen.getByLabelText("Standard price (INR)"), {
     target: { value: "199.99" },
   });
+  fireEvent.click(screen.getByRole("button", { name: "Review & publish" }));
   expect(screen.getByRole("button", { name: "Publish event" }).disabled).toBe(
     true,
   );
@@ -285,7 +297,11 @@ test("stale publication requires loading and reviewing the updated draft before 
   ).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Load updated draft" }));
   await screen.findByRole("heading", { name: "Revised elsewhere" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Edit Seating & prices" }),
+  );
   expect(screen.getByLabelText("Standard price (INR)").value).toBe("199.99");
+  fireEvent.click(screen.getByRole("button", { name: "Review & publish" }));
   expect(
     api.mock.calls
       .filter(([path]) => path.endsWith("/publish"))
@@ -299,4 +315,37 @@ test("stale publication requires loading and reviewing the updated draft before 
       .filter(([path]) => path.endsWith("/publish"))
       .map(([, options]) => options.body),
   ).toEqual([{ revision: 0 }, { revision: 1 }]);
+});
+
+test("the builder routes validation to the field, retains edits between steps and previews the actual template", async () => {
+  api.mockImplementation(async (path) =>
+    path === "/me" ? organizer : { event: organizerDraft },
+  );
+  showOrganizerDraft();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Edit Event details" }),
+  );
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: " " } });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Enter an event title",
+  );
+  expect(screen.getByLabelText("Title").getAttribute("aria-invalid")).toBe(
+    "true",
+  );
+  fireEvent.change(screen.getByLabelText("Title"), {
+    target: { value: "Spring programme" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Seating & prices" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Concert" }));
+  expect(document.querySelectorAll("svg [data-seat-index]")).toHaveLength(170);
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  expect(
+    screen.getByLabelText("Premium price (INR)").getAttribute("aria-invalid"),
+  ).toBe("true");
+  fireEvent.click(screen.getByRole("button", { name: "Event details" }));
+  expect(screen.getByLabelText("Title").value).toBe("Spring programme");
+  expect(
+    api.mock.calls.some(([, options]) => options?.method === "PATCH"),
+  ).toBe(false);
 });

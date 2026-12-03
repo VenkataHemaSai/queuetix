@@ -1,0 +1,184 @@
+.qt-event-management,
+.qt-discovery-filters {
+  margin-block: 1.5rem;
+  padding: clamp(0.85rem, 2vw, 1.5rem);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface);
+}
+
+.qt-event-management form,
+.qt-discovery-filters form {
+  margin-block-start: 1rem;
+}
+
+.qt-event-management form label,
+.qt-discovery-filters form label {
+  min-width: 0;
+}
+
+.qt-discovery-filters .qt-choice {
+  margin-block: 0.9rem;
+}
+
+.qt-discovery-filters .form-pair {
+  row-gap: 0.65rem;
+}
+
+.qt-managed-image,
+.qt-image-upload fieldset {
+  display: grid;
+  gap: 0.65rem;
+  justify-items: start;
+}
+
+.qt-image-upload fieldset {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.qt-image-upload .qt-field,
+.qt-image-upload fieldset > label {
+  width: 100%;
+}
+
+.qt-managed-image img,
+.qt-image-preview {
+  display: block;
+  width: min(100%, 240px);
+  height: auto;
+  max-height: 240px;
+  object-fit: contain;
+  object-position: left;
+  border-radius: 0.5rem;
+}
+
+.qt-gallery-manager,
+.qt-public-gallery {
+  display: grid;
+  gap: 0.9rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  padding: 0;
+  list-style: none;
+}
+
+.qt-gallery-manager li {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.qt-gallery-manager img,
+.qt-public-gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 0.5rem;
+}
+
+.qt-event-management input[type="file"] {
+  max-width: 100%;
+}
+
+.qt-image-upload progress {
+  display: block;
+  margin-block: 0.5rem;
+  max-width: 100%;
+  accent-color: var(--color-brand);
+}
+
+.photo-drop {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  border: 1px dashed var(--color-border-strong);
+  padding: 1.3rem 0.8rem;
+  text-align: center;
+  border-radius: 0.65rem;
+  background: var(--color-background);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.photo-drop svg {
+  color: var(--color-brand);
+}
+.photo-drop span,
+.photo-drop input {
+  font-size: 0.82rem;
+  color: var(--color-text-muted);
+}
+.photo-drop input {
+  width: 100%;
+  padding: 0.35rem;
+}
+.photo-drop input::file-selector-button {
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface);
+  border-radius: 0.4rem;
+  padding: 0.45rem;
+  color: var(--color-brand);
+  cursor: pointer;
+}
+.qt-image-upload fieldset {
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.65rem;
+}
+.qt-image-upload legend,
+.qt-event-management h3 {
+  font-weight: 700;
+}
+.qt-event-management h3 {
+  margin-top: 1.25rem;
+}
+.qt-managed-image {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.9rem;
+  background: var(--color-background);
+  border-radius: 0.65rem;
+}
+.qt-managed-image .photo-caption {
+  margin: 0;
+}
+.photo-caption {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+.photo-caption button {
+  justify-self: start;
+}
+.qt-gallery-manager summary {
+  min-height: 44px;
+  cursor: pointer;
+  padding: 0.6rem 0;
+  color: var(--color-brand);
+}
+.qt-gallery-manager .actions {
+  margin-top: 0.6rem;
+}
+@media (min-width: 48rem) {
+  .qt-managed-image {
+    grid-template-columns: minmax(8rem, 14rem) minmax(10rem, 1fr) auto;
+    align-items: center;
+  }
+}
+
+.workspace .photo-drop {
+  background: var(--color-surface-alt);
+  border-color: var(--color-border-strong);
+}
+.workspace .photo-drop:is(:hover, :focus-within) {
+  background: var(--color-brand-soft);
+  border-color: var(--color-brand);
+}
+.workspace .qt-event-management > h2 {
+  font: 600 1.7rem/1.2 var(--font-editorial);
+}
+.workspace .qt-event-management .qt-managed-image {
+  background: var(--color-surface-alt);
+}

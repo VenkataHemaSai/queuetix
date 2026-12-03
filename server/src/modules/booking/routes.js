@@ -30,6 +30,7 @@ const suggestInput = z.strictObject({
   tier: z.string().min(1).max(32),
   count: z.coerce.number().int().min(1).max(4),
 });
+const ticketListInput = pageInput.extend({ orderId: eventId.optional() });
 
 export function holdView(hold) {
   return (
@@ -269,8 +270,13 @@ export function bookingRoutes(
     response.json(await mockCallback(order, outcome));
   });
   router.get("/tickets/my", attendee, async (request, response) => {
-    const { page, limit } = validate(pageInput, request.query);
-    response.json(await booking.myTickets(user(request), page, limit));
+    const { page, limit, orderId } = validate(ticketListInput, request.query);
+    response.json(await booking.myTickets(user(request), page, limit, orderId));
+  });
+  router.get("/tickets/:id", attendee, async (request, response) => {
+    response.json({
+      ticket: await booking.getTicket(id(request), user(request)),
+    });
   });
   return router;
 }

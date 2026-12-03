@@ -1,3 +1,4 @@
+import { categories } from "../../../../shared/event-categories.js";
 import { z } from "zod";
 import { templates } from "../../../../shared/seat-layout.js";
 
@@ -8,7 +9,33 @@ const text = (max) => z.string().trim().min(1).max(max);
 const field = (context, key, message) =>
   context.addIssue({ code: "custom", path: key.split("."), message });
 
+const currencyCode = z
+  .string()
+  .refine(
+    (value) => supported.has(value),
+    "Enter a supported ISO currency code.",
+  );
+const optionalText = (max) => z.string().trim().max(max).optional();
+
+export const metadataFields = z.strictObject({
+  category: z.enum(Object.keys(categories)).nullish(),
+  tags: z
+    .array(text(30).normalize().toLowerCase())
+    .max(10)
+    .transform((tags) => [...new Set(tags)])
+    .optional(),
+  shortDescription: optionalText(240),
+  city: optionalText(100),
+  address: optionalText(240),
+});
+
+export const publishedMetadataInput = metadataFields.extend({
+  description: text(3000),
+  venue: text(160),
+});
+
 const eventFields = z.strictObject({
+  ...metadataFields.shape,
   title: text(120),
   description: text(3000),
   venue: text(160),
@@ -23,12 +50,7 @@ const eventFields = z.strictObject({
       return false;
     }
   }, "Enter an IANA time zone."),
-  currency: z
-    .string()
-    .refine(
-      (value) => supported.has(value),
-      "Enter a supported ISO currency code.",
-    ),
+  currency: currencyCode,
   tierPrices: z.record(z.string(), integer(0, 100_000_000)),
   isDemo: z.boolean().default(false),
   maxActive: integer(1, 500).default(10),
@@ -74,3 +96,52 @@ export const pageInput = z.strictObject({
   page: z.coerce.number().int().min(1).max(1000).default(1),
   limit: z.coerce.number().int().min(1).max(48).default(12),
 });
+
+const queryPrice = z
+  .string()
+  .regex(/^\d{1,9}$/)
+  .transform(Number)
+  .pipe(integer(0, 100_000_000));
+export const discoveryInput = pageInput
+  .extend({
+    q: text(100).optional(),
+    category: z.enum(Object.keys(categories)).optional(),
+    city: text(100).optional(),
+    from: date.optional(),
+    until: date.optional(),
+    minPrice: queryPrice.optional(),
+    maxPrice: queryPrice.optional(),
+    currency: currencyCode.optional(),
+    sort: z.enum(["date", "price", "recent"]).default("date"),
+    featured: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
+    upcoming: z.literal("true").optional(),
+  })
+  .superRefine((value, context) => {
+    if (
+      value.from &&
+      value.until &&
+      Date.parse(value.from) >= Date.parse(value.until)
+    )
+      field(context, "until", "Choose an end after the start.");
+    if (value.minPrice > value.maxPrice)
+      field(context, "maxPrice", "Maximum price must be at least the minimum.");
+  });
+
+const website = z
+  .url({ protocol: /^https$/ })
+  .max(250)
+  .refine((value) => {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return value.startsWith("https://") && !url.username && !url.password;
+  });
+export const profileInput = z.strictObject({
+  displayName: text(100),
+  bio: z.string().trim().max(500).default(""),
+  website: z.union([z.literal(""), website]).default(""),
+});
+export const publicProfileId = z.uuid();
+export const featuredInput = z.strictObject({ featured: z.boolean() });

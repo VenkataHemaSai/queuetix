@@ -175,3 +175,18 @@ test("queue join respects Retry-After without sending another request automatica
     api.mock.calls.filter(([path]) => path.endsWith("/join")),
   ).toHaveLength(1);
 });
+
+test("scheduled room shows an authoritative sale countdown and waits to offer joining", async () => {
+  show({
+    ...state,
+    entry: null,
+    eventStatus: "scheduled",
+    saleStartsAt: "2027-01-01T12:12:00Z",
+    lobbyOpensAt: "2027-01-01T12:02:00Z",
+  });
+  await screen.findByRole("heading", { name: "Waiting room opens soon" });
+  expect(screen.getByText("12:00")).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Join waiting room" }),
+  ).toBeNull();
+});

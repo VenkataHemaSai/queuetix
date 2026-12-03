@@ -2,6 +2,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -9,9 +10,10 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import QRCode from "qrcode";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { buildLayout } from "../../../../shared/seat-layout.js";
-import { api, ApiError } from "../../lib/api.js";
+import { api, ApiError, stream } from "../../lib/api.js";
 import { SessionProvider } from "../auth/session.jsx";
 import { BookingPage } from "./BookingPage.jsx";
 import { CheckoutPage } from "./CheckoutPage.jsx";
@@ -282,6 +284,10 @@ test("checkout confirms a booking only after the server returns a paid order", a
   show("/checkout/order", "/checkout/:id", <CheckoutPage />);
   fireEvent.click(await screen.findByRole("button", { name: "Pay" }));
   expect(screen.getByText("Checking booking status…")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Pay" }));
+  expect(
+    api.mock.calls.filter(([path]) => path.endsWith("/mock")),
+  ).toHaveLength(1);
   expect(
     screen.queryByRole("heading", { name: "Booking confirmed" }),
   ).toBeNull();
@@ -450,4 +456,221 @@ test("My tickets displays the server's confirmed seat, order link and QR", async
       await screen.findByRole("img", { name: "Ticket QR code for entry" })
     ).getAttribute("src"),
   ).toMatch(/^data:image\/png/);
+});
+
+test("one booking shows one event identity and keeps both signed tickets separate", async () => {
+  const tickets = ["A1", "A2"].map((label, i) => ({
+    id: "ticket" + i,
+    status: "valid",
+    qrPayload: "signed." + i,
+    event,
+    seat: { label, section: "main", price: 19999 },
+    order: { id: "same", currency: "INR" },
+  }));
+  api.mockImplementation(async (path) =>
+    path === "/me" ? { user } : { tickets, hasNext: false },
+  );
+  show("/tickets", "/tickets", <TicketsPage />);
+  expect(
+    await screen.findAllByRole("heading", { name: event.title }),
+  ).toHaveLength(1);
+  const codes = await screen.findAllByRole("img", {
+    name: "Ticket QR code for entry",
+  });
+  expect(codes).toHaveLength(2);
+  for (const ticket of tickets)
+    expect(QRCode.toDataURL).toHaveBeenCalledWith(
+      ticket.qrPayload,
+      expect.objectContaining({ margin: 4 }),
+    );
+  expect(
+    screen
+      .getAllByRole("link", { name: "Ticket details" })
+      .map((a) => a.getAttribute("href")),
+  ).toEqual(["/tickets/ticket0", "/tickets/ticket1"]);
+});
+
+test("map zoom, fit and pan preserve keyboard selection and suppress pointer clicks in pan mode", async () => {
+  api.mockImplementation(async (path) =>
+    path === "/me"
+      ? { user }
+      : path.endsWith("/booking")
+        ? { pass: { expiresAt }, serverTime }
+        : path.endsWith("/seats")
+          ? { seats }
+          : { event, serverTime },
+  );
+  show("/events/event/book", "/events/:id/book", <BookingPage />);
+  const seat = await screen.findByRole("button", { name: /Seat A1,/ });
+  const svg = seat.closest("svg");
+  const width = Number(svg.getAttribute("width"));
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(svg.style.width).toBe(width * 1.25 + "px");
+  fireEvent.click(screen.getByRole("button", { name: "Fit to width" }));
+  expect(
+    screen
+      .getByRole("button", { name: "Fit to width" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  const pan = screen.getByRole("button", { name: "Pan map" });
+  fireEvent.click(pan);
+  fireEvent.click(seat, { detail: 1 });
+  expect(seat.getAttribute("aria-pressed")).toBe("false");
+  seat.focus();
+  fireEvent.keyDown(seat, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: /Seat A2,/ }),
+  );
+  fireEvent.keyDown(seat, { key: "Enter" });
+  expect(seat.getAttribute("aria-pressed")).toBe("true");
+  const hold = screen.getByRole("button", { name: "Hold seats" });
+  expect(
+    hold.closest(".qt-reserve-dock").classList.contains("qt-dock-active"),
+  ).toBe(true);
+  expect(
+    screen.getByRole("link", { name: "Seat details" }).getAttribute("href"),
+  ).toBe("#booking-selection");
+});
+
+test("the list view shares the map selection and returns to the same selected seat", async () => {
+  api.mockImplementation(async (path) =>
+    path === "/me"
+      ? { user }
+      : path.endsWith("/booking")
+        ? { pass: { expiresAt }, serverTime }
+        : path.endsWith("/seats")
+          ? { seats }
+          : { event, serverTime },
+  );
+  show("/events/event/book", "/events/:id/book", <BookingPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "List view" }));
+  fireEvent.click(screen.getByRole("button", { name: "A1 · Available" }));
+  fireEvent.click(screen.getByRole("button", { name: "Map view" }));
+  expect(
+    screen
+      .getByRole("button", { name: /Seat A1,/ })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(screen.getByRole("button", { name: "Hold seats" }).disabled).toBe(
+    false,
+  );
+});
+
+test("live updates remove a claimed selection and a later release does not reselect it", async () => {
+  let incoming;
+  stream.mockImplementation((_path, options) => {
+    incoming = options;
+    return Promise.resolve();
+  });
+  api.mockImplementation(async (path) =>
+    path === "/me"
+      ? { user }
+      : path.endsWith("/booking")
+        ? { pass: { expiresAt }, serverTime }
+        : path.endsWith("/seats")
+          ? { seats }
+          : { event, serverTime },
+  );
+  show("/events/event/book", "/events/:id/book", <BookingPage />);
+  fireEvent.click(await screen.findByRole("button", { name: /Seat A1,/ }));
+  await act(async () =>
+    incoming.onMessage({
+      event: "seats",
+      data: JSON.stringify({
+        seats: [{ ...seats[0], status: "held" }, ...seats.slice(1)],
+      }),
+    }),
+  );
+  expect(screen.getByText("Some selections became unavailable.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Hold seats" }).disabled).toBe(
+    true,
+  );
+  await act(async () =>
+    incoming.onMessage({ event: "seats", data: JSON.stringify({ seats }) }),
+  );
+  expect(
+    screen
+      .getByRole("button", { name: /Seat A1,/ })
+      .getAttribute("aria-pressed"),
+  ).toBe("false");
+});
+
+test("best available uses the returned adjacent seats in the selected tier", async () => {
+  api.mockImplementation(async (path) =>
+    path === "/me"
+      ? { user }
+      : path.endsWith("/booking")
+        ? { pass: { expiresAt }, serverTime }
+        : path.endsWith("/seats")
+          ? { seats }
+          : path.includes("/best-available")
+            ? { seats: seats.slice(0, 2), alternatives: [] }
+            : { event, serverTime },
+  );
+  show("/events/event/book", "/events/:id/book", <BookingPage />);
+  await screen
+    .findByText("Best available", { selector: "summary" })
+    .then(fireEvent.click);
+  fireEvent.click(await screen.findByRole("button", { name: "Find seats" }));
+  await screen.findByText("Adjacent seats selected.");
+  expect(api).toHaveBeenCalledWith(
+    "/events/event/best-available?tier=standard&count=2",
+    expect.anything(),
+  );
+  expect(
+    screen
+      .getByRole("button", { name: /Seat A2,/ })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+});
+
+test("refresh uses the original reservation expiry and server time", async () => {
+  let anchor = serverTime;
+  api.mockImplementation(async (path) =>
+    path === "/me"
+      ? { user }
+      : path.endsWith("/booking")
+        ? {
+            pass: { expiresAt },
+            hold: { id: "hold", expiresAt, seats: [seats[0]] },
+            serverTime: anchor,
+          }
+        : { event, serverTime: anchor },
+  );
+  show("/events/event/book", "/events/:id/book", <BookingPage />);
+  await screen.findByText("05:00");
+  cleanup();
+  anchor = "2027-01-01T12:00:50Z";
+  show("/events/event/book", "/events/:id/book", <BookingPage />);
+  await screen.findByText("04:10");
+  expect(
+    screen.getByRole("button", { name: "Continue to checkout" }).disabled,
+  ).toBe(false);
+});
+
+test("ticket detail distinguishes a redeemed pass and handles a denied PDF download", async () => {
+  let reads = 0;
+  api.mockImplementation(async (path) => {
+    if (path === "/me") return { user };
+    if (++reads > 1) throw new ApiError("Ticket not found.", 404);
+    return {
+      ticket: {
+        id: "ticket",
+        event,
+        order,
+        status: "used",
+        seat: { section: "main", label: "A1", price: 19999 },
+        scannedAt: serverTime,
+      },
+    };
+  });
+  show("/tickets/ticket", "/tickets/:id", <TicketsPage />);
+  await screen.findByRole("heading", { name: "Redeemed" });
+  expect(
+    screen.queryByRole("img", { name: "Ticket QR code for entry" }),
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Ticket not found.",
+  );
 });

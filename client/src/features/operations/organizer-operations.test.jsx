@@ -77,11 +77,21 @@ function show(path, { role = "organizer", integrity } = {}) {
   );
   api.mockImplementation(async (route) => {
     if (route === "/me") return { user };
+    if (route === "/operations/events?page=1")
+      return {
+        events: [
+          { ...published, featured: true },
+          { ...evening, featured: false },
+        ],
+        hasNext: false,
+      };
     if (route === "/organizer/events?page=1")
       return { events: [published, draft, evening], hasNext: false };
     if (route === "/organizer/events/matinee") return { event: published };
     if (route === "/organizer/events/draft") return { event: draft };
     if (route === "/operations/events/matinee") return snapshot;
+    if (route === "/operations/events/unavailable")
+      throw new ApiError("Event report unavailable.", 404);
     if (route === "/operations/events/evening")
       return {
         ...snapshot,
@@ -90,6 +100,8 @@ function show(path, { role = "organizer", integrity } = {}) {
           ...snapshot.metrics,
           queueLength: 0,
           availableSeats: null,
+          heldSeats: null,
+          reclaimableSeats: null,
           soldSeats: null,
         },
       };
@@ -113,9 +125,11 @@ function show(path, { role = "organizer", integrity } = {}) {
 
 test("each published organizer row links to Operations and the owner can navigate back to the editor", async () => {
   show("/organizer/events");
-  const matinee = await screen.findByRole("link", {
-    name: "View Operations for Matinee",
-  });
+  const matinee = await screen.findByRole(
+    "link",
+    { name: "View Operations for Matinee" },
+    { timeout: 4000 },
+  );
   expect(matinee.getAttribute("href")).toBe("/operations/events/matinee");
   expect(
     screen
@@ -130,7 +144,11 @@ test("each published organizer row links to Operations and the owner can navigat
   ).toBeNull();
 
   fireEvent.click(matinee);
-  const manage = await screen.findByRole("link", { name: "Manage Event" });
+  const manage = await screen.findByRole(
+    "link",
+    { name: "Manage Event" },
+    { timeout: 4000 },
+  );
   expect(manage.getAttribute("href")).toBe("/organizer/events/matinee");
   expect(
     screen.getByRole("heading", { name: "Admissions per minute" }),
@@ -146,6 +164,57 @@ test("each published organizer row links to Operations and the owner can navigat
       .getByRole("link", { name: "View public event" })
       .getAttribute("href"),
   ).toBe("/events/matinee");
+});
+
+test("an unavailable event report keeps its return link and hides event actions", async () => {
+  show("/operations/events/unavailable");
+  await screen.findByText("Event report unavailable.");
+  expect(
+    screen
+      .getByRole("link", { name: "All operations events" })
+      .getAttribute("href"),
+  ).toBe("/operations/events");
+  expect(screen.queryByRole("link", { name: "Manage Event" })).toBeNull();
+});
+
+test("administration uses only the published page and hides admin controls from organizers", async () => {
+  const admin = show("/admin", { role: "admin" });
+  await screen.findByRole("heading", { name: "Published events on this page" });
+  expect(
+    screen.getByRole("link", { name: "Open simulator" }).getAttribute("href"),
+  ).toBe("/operations/simulation");
+  expect(
+    screen.getByRole("link", { name: "Manage Matinee" }).getAttribute("href"),
+  ).toBe("/operations/events/matinee");
+  expect(
+    screen.getByRole("link", { name: "Preview Matinee" }).getAttribute("href"),
+  ).toBe("/events/matinee");
+  admin.unmount();
+  show("/admin");
+  await screen.findByRole("heading", {
+    name: "Administration access required",
+  });
+  expect(screen.queryByRole("link", { name: "Open simulator" })).toBeNull();
+});
+
+test("the event report preserves zero activity and separates unavailable stock and booking outcomes", async () => {
+  show("/operations/events/evening");
+  const inventory = await screen.findByRole("region", {
+    name: "Seat inventory",
+  });
+  expect(within(inventory).queryByText("0", { exact: true })).toBeNull();
+  expect(
+    within(inventory).getByText("Seat inventory could not be verified."),
+  ).toBeTruthy();
+  const orders = screen.getByRole("region", { name: "Booking outcomes" });
+  expect(
+    within(orders).getAllByText("Unavailable", { exact: true }),
+  ).toHaveLength(3);
+  expect(
+    within(
+      screen.getByRole("region", { name: "Queue and checkout activity" }),
+    ).getByText("0", { exact: true }),
+  ).toBeTruthy();
 });
 
 test("the organizer overview fetches only the selected published snapshot and preserves zero and unavailable counts", async () => {
@@ -167,7 +236,7 @@ test("the organizer overview fetches only the selected published snapshot and pr
   });
   expect(
     await within(summary).findAllByText("Unavailable", { exact: true }),
-  ).toHaveLength(2);
+  ).toHaveLength(3);
   expect(
     within(summary).getByText("People in queue").nextElementSibling.textContent,
   ).toBe("0");
@@ -248,4 +317,73 @@ test("a failed integrity request demotes the prior PASS to history and a complet
   );
   expect(within(check).queryByRole("alert")).toBeNull();
   expect(within(check).queryByText(/Last completed check/)).toBeNull();
+});
+
+test("Manage events filters the returned list and routes draft previews to the private review", async () => {
+  show("/organizer/events");
+  const navigation = await screen.findByRole("navigation", {
+    name: "Workspace navigation",
+  });
+  expect(
+    within(navigation)
+      .getByRole("link", { name: "Manage events" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+  expect(
+    within(navigation).queryByRole("link", { name: "Staff scanner" }),
+  ).toBeNull();
+  const search = await screen.findByRole("searchbox", {
+    name: "Search events",
+  });
+  fireEvent.change(search, { target: { value: "screening" } });
+  expect(screen.queryByRole("link", { name: published.title })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Status"), {
+    target: { value: "scheduled" },
+  });
+  expect(
+    screen.getByRole("heading", { name: "No matching events" }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  const preview = screen.getByRole("link", { name: "Preview " + draft.title });
+  expect(preview.getAttribute("href")).toBe(
+    "/organizer/events/draft?step=review",
+  );
+  fireEvent.click(preview);
+  expect(
+    (
+      await screen.findByRole("button", { name: "Review & publish" })
+    ).getAttribute("aria-current"),
+  ).toBe("step");
+  expect(
+    screen.getByRole("heading", { name: "Publish saved draft" }),
+  ).toBeTruthy();
+});
+
+test("switching catalogue views preserves filters and draft-only actions", async () => {
+  show("/organizer/events");
+  const groups = within(
+    await screen.findByRole("group", { name: "Event groups" }),
+  );
+  fireEvent.click(groups.getByRole("button", { name: "Drafts" }));
+  fireEvent.click(screen.getByRole("button", { name: "list view" }));
+  expect(
+    screen
+      .getByRole("button", { name: "list view" })
+      .getAttribute("aria-pressed"),
+  ).toBe("true");
+  expect(screen.getByLabelText("Status").value).toBe("draft");
+  expect(
+    screen
+      .getByRole("link", { name: "Preview Draft screening" })
+      .getAttribute("href"),
+  ).toBe("/organizer/events/draft?step=review");
+  expect(
+    screen.queryByRole("link", { name: "View Operations for Draft screening" }),
+  ).toBeNull();
+  expect(screen.queryByRole("link", { name: "Manage Matinee" })).toBeNull();
+  fireEvent.click(groups.getByRole("button", { name: "Published" }));
+  expect(screen.getByRole("link", { name: "Manage Matinee" })).toBeTruthy();
+  expect(
+    screen.queryByRole("link", { name: "Manage Draft screening" }),
+  ).toBeNull();
 });

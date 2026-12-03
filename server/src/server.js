@@ -11,6 +11,11 @@ import { systemClock as clock } from "./lib/clock.js";
 import { connectMongo } from "./lib/db.js";
 import { mongoDiagnostic } from "./lib/diagnostic.js";
 import { initializeModels } from "./modules/models.js";
+import { cloudinaryProvider } from "./modules/events/cloudinary.js";
+import {
+  createEventImages,
+  startImageCleanup,
+} from "./modules/events/images.js";
 import { createQueueRuntime } from "./modules/queue/index.js";
 import { startQueueJobs } from "./modules/queue/jobs.js";
 import { simulationWorker } from "./modules/simulation/admin.js";
@@ -87,6 +92,18 @@ async function start() {
       config: env.razorpay,
     });
   const simulations = runtime && simulationWorker(env.mongoUri);
+  if (env.enableEventImages && !env.cloudinary)
+    console.warn(
+      "QueueTix event images are disabled because Cloudinary configuration is missing or invalid.",
+    );
+  const images =
+    models &&
+    createEventImages({
+      ...models,
+      connection,
+      clock,
+      provider: env.cloudinary && cloudinaryProvider(env.cloudinary),
+    });
   const app = createApp({
     clientOrigins: env.clientOrigins,
     clock,
@@ -99,12 +116,24 @@ async function start() {
       queue: runtime?.queue,
       razorpay,
       simulations,
+      images,
     },
   });
   const host = env.nodeEnv === "production" ? "0.0.0.0" : "localhost";
   const server = app.listen(env.port, host);
   await once(server, "listening");
   if (simulations) server.once("close", () => simulations.close());
+  if (images?.enabled) {
+    server.once(
+      "close",
+      startImageCleanup(images, (error) =>
+        console.error(
+          "QueueTix image cleanup",
+          JSON.stringify({ code: error.code ?? error.name }),
+        ),
+      ),
+    );
+  }
   if (runtime) {
     const stopJobs = startQueueJobs(runtime, (error, context) => {
       console.error(

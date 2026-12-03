@@ -1,0 +1,260 @@
+.qt-events-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(0.8rem, 1.5vw, 1.25rem);
+}
+.qt-discovery-card {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  border-radius: 0.8rem;
+  transition:
+    border-color var(--duration-fast),
+    box-shadow var(--duration-fast),
+    translate var(--duration-fast);
+}
+.qt-card-visual {
+  position: relative;
+}
+.qt-event-art {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.77rem 0.77rem 0 0;
+  aspect-ratio: 16 / 10;
+  background: var(--color-surface-alt);
+}
+.qt-event-art img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center;
+  transition: scale var(--duration-standard) var(--ease-standard);
+}
+.qt-art-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  position: absolute;
+  top: 0.85rem;
+  left: 0.85rem;
+  max-width: calc(100% - 4.8rem);
+  padding: 0.26rem 0.53rem;
+  border-radius: 1.5rem;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.73rem;
+  font-weight: 720;
+}
+.qt-favourite {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+.qt-card-visual .qt-favourite-compact {
+  position: absolute;
+  z-index: 2;
+  inset: 0.55rem 0.55rem auto auto;
+  justify-content: center;
+  width: var(--target-height);
+  min-height: var(--target-height);
+  padding: 0;
+  color: white;
+  background: #382a23;
+  border: 1px solid #fff9;
+  border-radius: 50%;
+}
+.qt-card-visual .qt-favourite-compact:hover,
+.qt-card-visual .qt-favourite-compact[aria-pressed="true"] {
+  background: var(--color-brand-hover);
+  color: white;
+  border-color: var(--color-brand);
+}
+.qt-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+  flex: 1;
+  padding: 0.9rem clamp(0.75rem, 1.5vw, 1.1rem) 0.55rem;
+}
+.qt-card-labels {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.55rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.qt-card-labels span {
+  color: var(--color-ink);
+  background: var(--color-surface);
+  padding: 0.18rem 0.5rem;
+  border-radius: 1rem;
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+.qt-card-labels [data-status="on_sale"] {
+  color: var(--color-success-ink);
+  background: var(--color-success-bg);
+}
+.qt-card-labels [data-status="scheduled"] {
+  color: var(--color-warning-ink);
+  background: var(--color-warning-bg);
+}
+.qt-card-body h3 {
+  font-size: clamp(1.22rem, 1.75vw, 1.6rem);
+  font-family: var(--font-heading);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  line-height: 1.24;
+}
+.qt-card-body h3 a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--color-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.qt-card-body h3 a:hover {
+  color: var(--color-brand-hover);
+  text-decoration: underline;
+}
+.qt-card-body h3 a::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+}
+.qt-card-body h3 a:focus-visible {
+  outline: 0;
+}
+.qt-discovery-card:has(h3 a:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.qt-card-facts {
+  display: grid;
+  gap: 0.24rem;
+  margin-bottom: 0.3rem;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+.qt-card-facts p,
+.qt-card-bottom a {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+.qt-card-facts svg,
+.qt-card-bottom svg {
+  flex-shrink: 0;
+}
+.qt-card-facts span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qt-card-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 0.26rem;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-size: 0.79rem;
+}
+.qt-card-bottom strong {
+  color: var(--color-ink);
+  font-size: 1rem;
+}
+.qt-card-bottom a {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+  min-height: 2.3rem;
+  color: var(--color-brand-hover);
+  font-weight: 700;
+  text-decoration: none;
+}
+.qt-card-bottom a:hover {
+  text-decoration: underline;
+}
+.qt-event-skeleton {
+  min-height: 20rem;
+}
+.qt-carousel-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 88%;
+  align-items: stretch;
+  gap: 0.9rem;
+  padding: 0.28rem 0.26rem 0.75rem;
+  margin-inline: -0.26rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+}
+.qt-carousel-track > article {
+  scroll-snap-align: start;
+}
+.qt-carousel-controls {
+  display: flex;
+  gap: 0.45rem;
+  justify-content: flex-end;
+  margin-top: 0.45rem;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .qt-discovery-card:hover {
+    translate: 0 -2px;
+    border-color: var(--color-border-strong);
+    box-shadow: var(--qt-shadow-lift);
+  }
+  .qt-discovery-card:hover .qt-event-art img {
+    scale: 1.035;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qt-carousel-track {
+    scroll-behavior: auto;
+  }
+}
+@media (min-width: 35rem) {
+  .qt-card-body h3 {
+    min-height: 1.24em;
+  }
+  .qt-events-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qt-carousel-track {
+    grid-auto-columns: calc((100% - 1.8rem) / 2.08);
+  }
+}
+@media (min-width: 71rem) {
+  .qt-events-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .qt-carousel-track {
+    grid-auto-columns: calc((100% + 0.9rem) / var(--visible-cards, 3) - 0.9rem);
+  }
+}
+
+.qt-discovery-card .qt-event-art {
+  aspect-ratio: 2.13;
+}
+.qt-card-bottom a {
+  border: 1px solid var(--color-brand);
+  border-radius: 0.6rem;
+  padding: 0.22rem 0.65rem;
+  font-size: 0.78rem;
+}
+.qt-card-bottom {
+  border: 0;
+}

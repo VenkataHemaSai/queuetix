@@ -76,3 +76,32 @@ test("a failed run retains its actual configuration and cleanup outcome", async 
     screen.getByRole("button", { name: "Run demo simulation" }).disabled,
   ).toBe(false);
 });
+
+test("the finished run reports observed totals, duration and zero conflicts", async () => {
+  show(
+    vi.fn().mockResolvedValue({
+      run: {
+        state: "completed",
+        cleanup: "complete",
+        startedAt: "2026-11-24T10:00:00Z",
+        finishedAt: "2026-11-24T10:00:02.500Z",
+        config: { users: 4, seats: 8 },
+        result: {
+          soldSeats: 4,
+          buyers: 2,
+          tickets: 4,
+          conflicts: 0,
+          holdAttempts: 2,
+          integrity: [],
+          timeline: [{ virtualSeconds: 1, waiting: 0, admitted: 4 }],
+        },
+      },
+    }),
+  );
+  expect(await screen.findByText("2.5 s")).toBeTruthy();
+  expect(
+    screen.getByText("Seat conflicts").nextElementSibling.textContent,
+  ).toBe("0");
+  expect(screen.getByText("Unsold").nextElementSibling.textContent).toBe("4");
+  expect(screen.getByText("Integrity passed")).toBeTruthy();
+});

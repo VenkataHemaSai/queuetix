@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, stream } from "../../lib/api.js";
+import { api, stream, uploadImage } from "../../lib/api.js";
 
 const Session = createContext(null);
 const key = "queuetix.session";
@@ -60,6 +60,8 @@ export function SessionProvider({ children }) {
       setNotice(message);
       cache.removeQueries({ queryKey: ["organizer"] });
       cache.removeQueries({ queryKey: ["booking"] });
+      cache.removeQueries({ queryKey: ["favourites"] });
+      cache.removeQueries({ queryKey: ["event-images"] });
     },
     [cache],
   );
@@ -109,7 +111,8 @@ export function SessionProvider({ children }) {
   const request = useCallback(
     async (path, options) => {
       try {
-        return await api(path, { ...options, token: session?.token });
+        const send = options?.file ? uploadImage : api;
+        return await send(path, { ...options, token: session?.token });
       } catch (failure) {
         if (failure.status === 401 && liveToken.current === session?.token) {
           clear(failure.code === "SESSION_EXPIRED" ? expired : failure.message);

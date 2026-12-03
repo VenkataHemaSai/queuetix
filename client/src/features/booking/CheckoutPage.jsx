@@ -5,7 +5,12 @@ import { tierNames } from "../../../../shared/seat-layout.js";
 import { Failure, Loading } from "../../ui.jsx";
 import { useSession } from "../auth/session.jsx";
 import { formatPrice } from "../events/presentation.js";
-import { AttendeeOnly } from "./BookingPage.jsx";
+import { CircleCheck, Clock3, CreditCard } from "lucide-react";
+import { Button } from "../../design/components.jsx";
+import { api } from "../../lib/api.js";
+import { AttendeeOnly, BookingEvent, BookingFrame } from "./BookingFrame.jsx";
+import { TicketDownload } from "./TicketDownload.jsx";
+import "./booking.css";
 import { openRazorpay } from "./razorpay.js";
 import { formatRemaining, useServerTime } from "./time.js";
 
@@ -25,6 +30,31 @@ const refundCopy = {
   processed: "Razorpay processed the test refund.",
   failed: "Razorpay reported that the test refund failed.",
 };
+
+function ConfirmedTickets({ order }) {
+  const { request, user } = useSession();
+  const query = useQuery({
+    queryKey: ["booking", user.id, "tickets", "order", order.id],
+    queryFn: ({ signal }) =>
+      request("/tickets/my?orderId=" + encodeURIComponent(order.id), {
+        signal,
+      }),
+  });
+  return (
+    <div className="qt-confirm-ticket-list">
+      <Button to="/tickets">View my tickets</Button>
+      {query.data?.tickets?.map((ticket) => (
+        <div className="qt-confirm-ticket" key={ticket.id}>
+          <Link to={"/tickets/" + ticket.id}>Seat {ticket.seat.label}</Link>
+          <TicketDownload
+            id={ticket.id}
+            label={"Download seat " + ticket.seat.label + " PDF"}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function Checkout() {
   const { id } = useParams();
@@ -58,6 +88,15 @@ function Checkout() {
   });
   const data = result.data;
   const order = data?.order;
+  const eventId = order?.eventId;
+  const eventQuery = useQuery({
+    queryKey: ["event", eventId],
+    enabled: Boolean(eventId),
+    queryFn: async ({ signal }) => ({
+      ...(await api("/events/" + encodeURIComponent(eventId), { signal })),
+      receivedAt: performance.now(),
+    }),
+  });
   const razorpay = data?.provider === "razorpay";
   const now = useServerTime(
     data,
@@ -166,51 +205,93 @@ function Checkout() {
 
   if (!order)
     return (
-      <main id="main-content" className="shell product-page">
-        <h1>Checkout</h1>
+      <BookingFrame
+        title="Checkout"
+        stage="checkout"
+        back="/events"
+        backLabel="Discover events"
+      >
         {result.isError ? (
           <Failure error={result.error} retry={() => result.refetch()} />
         ) : (
           <Loading>Loading order…</Loading>
         )}
-      </main>
+      </BookingFrame>
     );
+  const paid = order.status === "paid";
   return (
-    <main id="main-content" className="shell product-page">
-      <Link to={`/events/${order.eventId}/book`} className="back-link">
-        Back to seats
-      </Link>
-      <div className="checkout-shell">
-        <h1>{order.status === "paid" ? "Booking confirmed" : "Checkout"}</h1>
-        <p className="support">
-          {razorpay
-            ? "Razorpay Test Mode. No real money is charged."
-            : "Demo payment. No real money is charged."}
-        </p>
-        <section className="booking-card" aria-labelledby="order-summary">
-          <h2 id="order-summary">Order summary</h2>
-          <ul className="booking-lines">
-            {order.seats.map((seat) => (
-              <li key={seat.seatId}>
-                <span>
-                  {seat.label} · {tierNames[seat.tier]}
-                </span>
-                <strong>{formatPrice(seat.price, order.currency)}</strong>
-              </li>
-            ))}
-          </ul>
-          <p className="booking-total">
-            <span>Total</span>
-            <strong>{formatPrice(order.amount, order.currency)}</strong>
+    <BookingFrame
+      title={paid ? "Booking confirmed" : "Checkout"}
+      stage={paid ? "confirmed" : "checkout"}
+      back={"/events/" + order.eventId + (paid ? "" : "/book")}
+      backLabel={paid ? "Back to event" : "Back to seats"}
+      className={
+        paid ? "qt-checkout-page qt-confirmed-page" : "qt-checkout-page"
+      }
+    >
+      {paid && (
+        <div className="qt-confirm-banner">
+          <CircleCheck size={40} aria-hidden="true" />
+          <div>
+            <p role="status">Your tickets are ready.</p>
+            <p className="qt-order-reference">
+              Order <strong>{order.id}</strong>
+            </p>
+          </div>
+        </div>
+      )}
+      <div className="qt-reserve-grid qt-checkout-grid">
+        <div className="qt-checkout-receipt">
+          <BookingEvent event={eventQuery.data?.event} />
+          <section
+            className="booking-card qt-order-card"
+            aria-labelledby="order-summary"
+          >
+            <div className="qt-order-heading">
+              <h2 id="order-summary">Order summary</h2>
+              <span>
+                {order.seats.length}{" "}
+                {order.seats.length === 1 ? "seat" : "seats"}
+              </span>
+            </div>
+            <ul className="booking-lines">
+              {order.seats.map((seat) => (
+                <li key={seat.seatId}>
+                  <span>
+                    {seat.label} · {tierNames[seat.tier]}
+                  </span>
+                  <strong>{formatPrice(seat.price, order.currency)}</strong>
+                </li>
+              ))}
+            </ul>
+            <p className="booking-total">
+              <span>{paid ? "Paid total" : "Total"}</span>
+              <strong>{formatPrice(order.amount, order.currency)}</strong>
+            </p>
+          </section>
+        </div>
+        <section
+          className="booking-card qt-payment-card"
+          aria-labelledby="payment-heading"
+        >
+          <h2 id="payment-heading">
+            <CreditCard size={20} aria-hidden="true" />
+            {paid ? "Tickets and downloads" : "Payment"}
+          </h2>
+          <p className="support">
+            {razorpay
+              ? "Razorpay Test Mode. No real money is charged."
+              : "Demo payment. No real money is charged."}
           </p>
-          {order.status === "paid" && (
-            <>
-              <p role="status">Your tickets are ready.</p>
-              <Link className="primary-action" to="/tickets">
-                View my tickets
-              </Link>
-            </>
+          {pending && (
+            <div className="qt-pay-due">
+              <span>Amount to pay</span>
+              <p className="qt-pay-amount">
+                {formatPrice(order.amount, order.currency)}
+              </p>
+            </div>
           )}
+          {paid && <ConfirmedTickets order={order} />}
           {order.status === "failed" && (
             <div className="notice notice-error" role="status">
               <p>
@@ -249,49 +330,61 @@ function Checkout() {
               </p>
               {canPay && (
                 <p className="booking-timer">
-                  <strong aria-hidden="true">{formatRemaining(left)}</strong>{" "}
+                  <Clock3 size={18} aria-hidden="true" />
+                  <strong aria-hidden="true">
+                    {formatRemaining(left)}
+                  </strong>{" "}
                   remaining
                 </p>
               )}
-              <div className="actions">
+              {canPay && (
+                <p className="support">
+                  Reservation ends at{" "}
+                  <time dateTime={order.holdExpiresAt}>
+                    {new Date(order.holdExpiresAt).toLocaleTimeString()}
+                  </time>
+                  .
+                </p>
+              )}
+              <div className="actions qt-payment-actions">
                 {canPay &&
                   !reconciling &&
                   (razorpay ? (
-                    <button
+                    <Button
                       type="button"
                       disabled={busy}
                       onClick={payWithRazorpay}
                     >
                       Pay with Razorpay Test Mode
-                    </button>
+                    </Button>
                   ) : (
                     <>
-                      <button
+                      <Button
                         type="button"
                         disabled={busy}
                         onClick={() => pay("succeeded")}
                       >
                         Pay
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
-                        className="secondary-action"
+                        variant="secondary"
                         disabled={busy}
                         onClick={() => pay("failed")}
                       >
                         Fail payment
-                      </button>
+                      </Button>
                     </>
                   ))}
                 {(razorpay || !canPay || reconciling) && (
-                  <button
+                  <Button
                     type="button"
-                    className="secondary-action"
+                    variant="secondary"
                     disabled={busy || result.isFetching}
                     onClick={() => result.refetch()}
                   >
                     Check booking status
-                  </button>
+                  </Button>
                 )}
               </div>
               {(busy || reconciling) && (
@@ -317,9 +410,17 @@ function Checkout() {
               )}
             </>
           )}
+          {order.status === "failed" && (
+            <Button
+              variant="secondary"
+              to={"/events/" + order.eventId + "/book"}
+            >
+              Return to booking
+            </Button>
+          )}
         </section>
       </div>
-    </main>
+    </BookingFrame>
   );
 }
 

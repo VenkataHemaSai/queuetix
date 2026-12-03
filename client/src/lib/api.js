@@ -73,6 +73,7 @@ export async function api(path, { method = "GET", body, token, signal } = {}) {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    if (response.status === 204) return;
     if (response.headers.get("content-type")?.includes("application/json")) {
       const result = await response.json();
       if (response.ok) return result;
@@ -99,4 +100,62 @@ export async function api(path, { method = "GET", body, token, signal } = {}) {
     "The service returned an unexpected response. Try again shortly.",
     response.status,
   );
+}
+
+export function uploadImage(path, { file, token, signal, onProgress }) {
+  if (!origin)
+    return Promise.reject(new ApiError("The service is not configured.", 503));
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const xhr = new XMLHttpRequest();
+    const abort = () => xhr.abort();
+    xhr.open("PUT", origin + path);
+    xhr.timeout = 45_000;
+    xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.setRequestHeader("Content-Type", file.type);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable)
+        onProgress?.(Math.round((event.loaded * 100) / event.total));
+    };
+    xhr.onloadend = () => signal?.removeEventListener("abort", abort);
+    xhr.onabort = () =>
+      reject(signal?.reason ?? new ApiError("The upload was cancelled.", 0));
+    xhr.onerror = () =>
+      reject(
+        new ApiError(
+          "Could not reach the service. Check your connection.",
+          503,
+        ),
+      );
+    xhr.ontimeout = () =>
+      reject(
+        new ApiError(
+          "The upload took too long. Reload images before retrying.",
+          503,
+        ),
+      );
+    xhr.onload = () => {
+      const result = xhr.response;
+      if (xhr.status >= 200 && xhr.status < 300 && result?.event) {
+        resolve(result);
+        return;
+      }
+      const { message, code, fields } = result?.error ?? {};
+      reject(
+        new ApiError(
+          message ?? "The service could not complete the upload.",
+          xhr.status,
+          code,
+          fields,
+          Number(xhr.getResponseHeader("Retry-After")) || 0,
+        ),
+      );
+    };
+    xhr.responseType = "json";
+    signal?.addEventListener("abort", abort, { once: true });
+    xhr.send(file);
+  });
 }

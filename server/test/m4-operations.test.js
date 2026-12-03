@@ -167,6 +167,10 @@ test("dashboard scopes organizers, distinguishes expired stock and reports incom
   expect((await report(f.event, buyer)).status).toBe(403);
   const admin = await f.user("admin");
   const result = await report(f.event, admin);
+  expect(result.body.event).toMatchObject({
+    venue: f.event.venue,
+    totalSeats: f.event.totalSeats,
+  });
   expect(result.body.metrics).toMatchObject({
     activeAdmissions: 0,
     activeHolds: 0,
@@ -188,4 +192,51 @@ test("dashboard scopes organizers, distinguishes expired stock and reports incom
   expect(
     (await report(other.event, admin)).body.metrics.availableSeats,
   ).toBeNull();
+});
+
+test("Operations list previews and indexed booking outcomes keep their event and role scope", async () => {
+  const f = await fixture(db, {
+    event: { isDemo: true, featured: true, city: "Pune" },
+  });
+  const admin = await f.user("admin");
+  const other = await fixture(db);
+  const buyer = await f.user();
+  const holder = await f.user();
+  const { order } = await f.begin(buyer._id);
+  await f.booking.confirmPayment({
+    orderId: order._id,
+    outcome: "succeeded",
+    providerRef: "ops-paid:" + order._id,
+  });
+  await f.begin(holder._id, f.seats[1]);
+  await other.begin((await other.user())._id);
+  const list = await f.api
+    .get("/operations/events")
+    .set("Authorization", f.auth(f.owner))
+    .expect(200);
+  expect(list.body.events).toEqual([
+    expect.objectContaining({
+      id: f.event.id,
+      city: "Pune",
+      featured: true,
+      isDemo: true,
+      venue: f.event.venue,
+      saleStartsAt: expect.any(String),
+    }),
+  ]);
+  expect(list.body.events[0]).not.toHaveProperty("organizerId");
+  const detail = await f.api
+    .get("/operations/events/" + f.event.id)
+    .set("Authorization", f.auth(admin))
+    .expect(200);
+  expect(detail.body.metrics).toMatchObject({
+    availableSeats: 2,
+    heldSeats: 1,
+    soldSeats: 1,
+  });
+  expect(detail.body.bookingOutcomes).toEqual({
+    pending: 1,
+    paid: 1,
+    failed: 0,
+  });
 });

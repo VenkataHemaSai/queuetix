@@ -1,0 +1,110 @@
+.qt-auth-page {
+  padding-block: clamp(1.6rem, 6vw, 5.8rem);
+}
+.qt-auth-layout {
+  display: grid;
+  align-items: stretch;
+  max-width: 69rem;
+}
+.qt-auth-panel {
+  box-shadow: var(--qt-shadow-card);
+  min-width: 0;
+  padding: clamp(1.25rem, 3.75vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+.qt-auth-panel h1 {
+  font-size: clamp(2.2rem, 5vw, 3.65rem);
+  letter-spacing: -0.055em;
+  margin-block: 0.65rem 0.4rem;
+}
+.qt-auth-panel .auth-options {
+  align-items: start;
+}
+.qt-auth-panel .auth-options > .qt-button {
+  margin-top: 0.45rem;
+}
+.qt-auth-photo {
+  display: none;
+}
+.qt-account-panel {
+  max-width: 42rem;
+  margin-inline: auto;
+}
+.qt-account-mark {
+  display: grid;
+  place-items: center;
+  width: 2.95rem;
+  height: 2.95rem;
+  border-radius: 50%;
+  color: var(--color-brand-hover);
+  background: var(--color-brand-soft);
+}
+.qt-account-shortcuts {
+  display: grid;
+  gap: 0.55rem;
+  margin-block: 1.15rem;
+}
+.qt-account-shortcuts a {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: var(--target-height);
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.45rem;
+  color: var(--color-brand-hover);
+  text-decoration: none;
+  font-weight: 650;
+}
+.qt-account-shortcuts a:hover {
+  background: var(--color-brand-soft);
+}
+.qt-account-shortcuts svg:last-child {
+  margin-left: auto;
+}
+@media (min-width: 46rem) {
+  .qt-auth-layout {
+    grid-template-columns: 1fr 0.9fr;
+  }
+  .qt-auth-layout .qt-auth-panel {
+    border-radius: 0.8rem 0 0 0.8rem;
+  }
+  .qt-auth-photo {
+    display: block;
+    min-width: 0;
+    position: relative;
+    overflow: hidden;
+    border-radius: 0 0.8rem 0.8rem 0;
+    background: var(--color-stage);
+  }
+  .qt-auth-photo img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.qt-account-shortcuts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.qt-auth-layout .qt-auth-panel {
+  align-content: center;
+}
+
+@media (min-width: 46rem) {
+  .qt-auth-layout {
+    grid-template-columns: 1fr 1fr;
+  }
+  .qt-auth-photo {
+    border-left: 2px dashed var(--color-border-strong);
+  }
+  .qt-auth-layout .qt-auth-panel {
+    padding: clamp(2rem, 4.8vw, 4.5rem);
+  }
+}
+.qt-account-panel {
+  border-top: 0.28rem solid var(--color-brand);
+  border-radius: var(--qt-radius-panel);
+}

@@ -46,6 +46,10 @@ const schema = z
     RAZORPAY_KEY_ID: z.string().optional(),
     RAZORPAY_KEY_SECRET: z.string().optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
+    ENABLE_EVENT_IMAGES: z.enum(["true", "false"]).default("false"),
+    CLOUDINARY_CLOUD_NAME: z.string().optional(),
+    CLOUDINARY_API_KEY: z.string().optional(),
+    CLOUDINARY_API_SECRET: z.string().optional(),
   })
   .superRefine((config, context) => {
     if (config.PAYMENT_PROVIDER !== "razorpay") return;
@@ -70,6 +74,19 @@ export function readEnv(source) {
     const keys = [...new Set(result.error.issues.map(({ path }) => path[0]))];
     throw new Error(`Invalid environment variables: ${keys.join(", ")}`);
   }
+  const data = result.data;
+  const enableEventImages = data.ENABLE_EVENT_IMAGES === "true";
+  const cloudinary =
+    enableEventImages &&
+    /^[a-zA-Z0-9_-]{1,64}$/.test(data.CLOUDINARY_CLOUD_NAME ?? "") &&
+    /^[a-zA-Z0-9_-]{1,128}$/.test(data.CLOUDINARY_API_KEY ?? "") &&
+    /^\S{16,256}$/.test(data.CLOUDINARY_API_SECRET ?? "")
+      ? {
+          cloudName: data.CLOUDINARY_CLOUD_NAME,
+          apiKey: data.CLOUDINARY_API_KEY,
+          apiSecret: data.CLOUDINARY_API_SECRET,
+        }
+      : undefined;
   return {
     clientOrigins: result.data.CLIENT_ORIGIN,
     mongoUri: result.data.MONGODB_URI,
@@ -81,6 +98,8 @@ export function readEnv(source) {
     paymentWebhookSecret: result.data.PAYMENT_WEBHOOK_SECRET,
     qrHmacSecret: result.data.QR_HMAC_SECRET,
     paymentProvider: result.data.PAYMENT_PROVIDER,
+    enableEventImages,
+    cloudinary,
     ...(result.data.PAYMENT_PROVIDER === "razorpay" && {
       razorpay: {
         keyId: result.data.RAZORPAY_KEY_ID,

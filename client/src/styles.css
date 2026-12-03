@@ -1,40 +1,47 @@
 @import "tailwindcss";
 
 @theme static {
-  --color-background: #f8f7f3;
-  --color-surface: #ffffff;
-  --color-surface-alt: #f0f1ec;
-  --color-surface-raised: #ffffff;
-  --color-ink: #1d2524;
-  --color-text-muted: #616b67;
-  --color-text-subtle: #6b726f;
-  --color-border: #d5dbd6;
-  --color-border-strong: #8b9690;
-  --color-brand: #145c52;
-  --color-brand-hover: #104c44;
-  --color-brand-soft: #e8f3ee;
-  --color-focus: #176a90;
-  --color-success-ink: #145c52;
-  --color-success-bg: #e8f3ee;
+  --color-action: #c14308;
+  --color-action-text: #fff;
+  --color-decorative-orange: #ff7029;
+  --color-background: #fff7f0;
+  --color-surface: #fffcf9;
+  --color-surface-alt: #faf2ea;
+  --color-surface-raised: #fffcf9;
+  --color-ink: #211b18;
+  --color-text-muted: #695c54;
+  --color-text-subtle: #716158;
+  --color-border: #e7d8cc;
+  --color-border-strong: #a58a79;
+  --color-brand: var(--color-action);
+  --color-brand-hover: #a63709;
+  --color-brand-pressed: #81260f;
+  --color-brand-soft: #fce1cf;
+  --color-accent: #ea580c;
+  --color-accent-ink: #9a3412;
+  --color-accent-soft: #fff0e5;
+  --color-focus: #a73d16;
+  --color-success-ink: #12633d;
+  --color-success-bg: #e7f6ed;
   --color-warning-ink: #7a4a0d;
   --color-warning-bg: #fff0d9;
   --color-error-ink: #9e2d20;
   --color-error-bg: #feece7;
-  --color-info-ink: #254fa3;
-  --color-info-bg: #eaf0fa;
-  --color-disabled: #e1e5e1;
-  --color-stage: #152a27;
-  --color-seat-held: #d9dedc;
-  --color-seat-sold: #87918c;
-  --color-seat-mine: #ddecf6;
-  --color-chart-one: #145c52;
-  --color-chart-two: #176a90;
-  --color-chart-three: #9b6a2f;
-  --color-chart-four: #6f7994;
+  --color-info-ink: #753a20;
+  --color-info-bg: #fff1e4;
+  --color-disabled: #e9dfd6;
+  --color-stage: #29221f;
+  --color-seat-held: #ebd9cc;
+  --color-seat-sold: #d4c9c2;
+  --color-seat-mine: #ffe1ab;
+  --color-chart-one: #ec562a;
+  --color-chart-two: #f2cdab;
+  --color-chart-three: #ffae74;
+  --color-chart-four: #695c54;
   --color-chart-five: #9e2d20;
-  --font-sans:
-    "Instrument Sans Variable", "Instrument Sans", Inter, system-ui, Arial,
-    sans-serif;
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+  --font-heading:
+    "Plus Jakarta Sans Variable", "Plus Jakarta Sans", var(--font-sans);
   --font-serif: Newsreader, Georgia, serif;
   --spacing: 4px;
   --radius-sm: 6px;
@@ -118,6 +125,7 @@ a {
 }
 
 h1 {
+  font-family: var(--font-heading);
   font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -125,6 +133,7 @@ h1 {
 }
 
 h2 {
+  font-family: var(--font-heading);
   font-size: 20px;
   font-weight: 650;
   letter-spacing: -0.02em;

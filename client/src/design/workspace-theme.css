@@ -1,0 +1,32 @@
+@import "@fontsource/newsreader/latin-600.css";
+@import "@fontsource/newsreader/latin-700.css";
+
+.qt-layout[data-layout="booking"],
+.qt-layout[data-layout="public"],
+.qt-layout[data-layout="auth"],
+.qt-flyout,
+.workspace,
+.workspace-drawer,
+.qt-flyout[data-workspace] {
+  --workspace-charcoal: #29221f;
+  --workspace-vermilion: #e84b27;
+  --workspace-bright: var(--color-decorative-orange);
+  --stock-sold: #ec562a;
+  --stock-held: #ffae74;
+  --stock-available: #f2cdab;
+  --qt-shadow-card: 0 4px 16px rgb(77 42 25 / 6%);
+  --qt-shadow-lift: 0 10px 30px rgb(77 42 25 / 10%);
+  --qt-shadow-glow: 0 8px 24px rgb(255 112 41 / 28%);
+  --qt-shadow-glow-hover: 0 10px 30px rgb(255 112 41 / 36%);
+  --font-editorial: Newsreader, Georgia, serif;
+  --work-gap: clamp(0.75rem, 1.4vw, 1.25rem);
+  --work-radius: 1rem;
+  --work-motion: 180ms var(--ease-standard);
+  color: var(--color-ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace,
+  .workspace-drawer {
+    --work-motion: 0s;
+  }
+}

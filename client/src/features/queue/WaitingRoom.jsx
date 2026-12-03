@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import { Clock3, Radio } from "lucide-react";
 import { api } from "../../lib/api.js";
+import { Button } from "../../design/components.jsx";
 import { Failure, Loading } from "../../ui.jsx";
 import { useSession } from "../auth/session.jsx";
-import { AttendeeOnly } from "../booking/BookingPage.jsx";
+import { AttendeeOnly, BookingFrame } from "../booking/BookingFrame.jsx";
 import { formatRemaining, useServerTime } from "../booking/time.js";
 import { formatDate } from "../events/presentation.js";
 import "./queue.css";
@@ -31,6 +33,16 @@ const announcements = {
   completed: "Booking confirmed.",
 };
 const timed = (state) => ({ ...state, receivedAt: performance.now() });
+
+function saleCountdown(remaining) {
+  const minutes = Math.ceil(remaining / 60_000);
+  if (minutes < 60) return formatRemaining(remaining);
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  return [days && days + "d", hours && hours + "h", (minutes % 60) + "m"]
+    .filter(Boolean)
+    .join(" ");
+}
 
 function latestQueueState(previous, next) {
   if (Date.parse(previous?.serverTime) > Date.parse(next.serverTime))
@@ -69,6 +81,7 @@ function useWaitingRoom(id) {
     let transport = false;
     let pinging = false;
     const disconnected = () => setConnection("reconnecting");
+    const offline = () => setConnection("offline");
     void connect("/stream/queue/" + id, {
       signal: controller.signal,
       onOpen() {
@@ -103,12 +116,12 @@ function useWaitingRoom(id) {
       }
     }
     const packet = setInterval(ping, 15_000);
-    window.addEventListener("offline", disconnected);
+    window.addEventListener("offline", offline);
     window.addEventListener("online", ping);
     return () => {
       controller.abort();
       clearInterval(packet);
-      window.removeEventListener("offline", disconnected);
+      window.removeEventListener("offline", offline);
       window.removeEventListener("online", ping);
     };
   }, [id, user.id, base, request, connect, cache]);
@@ -171,6 +184,7 @@ function useWaitingRoom(id) {
 function Placement({ state }) {
   return (
     <>
+      <p className="qt-queue-label">Your place in line</p>
       <h2 className="queue-position">About #{state.approximatePosition}</h2>
       <p className="support">Your position is approximate.</p>
       <dl className="queue-metrics">
@@ -189,15 +203,19 @@ function Placement({ state }) {
           </dd>
         </div>
       </dl>
+      <p className="qt-queue-wait">
+        <span aria-hidden="true" /> Stay on this page for your turn.
+      </p>
       {state.seatsRemaining === 0 && state.hasActiveHolds ? (
         <p className="notice">
-          Almost gone. Seats may return if holds expire or payments fail.
+          No seats are available now. Seats may return when holds expire or
+          payments fail.
         </p>
       ) : (
         state.seatsRemaining !== null &&
         state.seatsRemaining < state.approximatePosition && (
           <p className="notice">
-            Low chance. Tickets may sell out before your turn.
+            Fewer seats are available than your approximate position.
           </p>
         )
       )}
@@ -213,20 +231,14 @@ function QueueStatus({ state, event, now, submit, busy, opening, id }) {
     return (
       <>
         <h2>Booking confirmed</h2>
-        <Link className="primary-action" to="/tickets">
-          View my tickets
-        </Link>
+        <Button to="/tickets">View my tickets</Button>
       </>
     );
   if (state.saleClosed || now >= Date.parse(state.startsAt))
     return (
       <>
         <h2>{phase === "sold_out" ? "Sold out" : "Sale closed"}</h2>
-        {state.hold && (
-          <Link className="primary-action" to={booking}>
-            View held seats
-          </Link>
-        )}
+        {state.hold && <Button to={booking}>View held seats</Button>}
         {!state.hold && state.order && (
           <Link to={"/checkout/" + state.order.id}>View existing order</Link>
         )}
@@ -246,9 +258,7 @@ function QueueStatus({ state, event, now, submit, busy, opening, id }) {
           </time>
           .
         </p>
-        <Link className="primary-action" to={booking}>
-          Choose seats
-        </Link>
+        <Button to={booking}>Choose seats</Button>
       </>
     );
   if (opening || phase === "opening")
@@ -285,9 +295,9 @@ function QueueStatus({ state, event, now, submit, busy, opening, id }) {
           <p>We lost your connection to the waiting room.</p>
         )}
         {state.canRejoin ? (
-          <button type="button" disabled={busy} onClick={() => submit(true)}>
+          <Button type="button" busy={busy} onClick={() => submit(true)}>
             Rejoin queue
-          </button>
+          </Button>
         ) : (
           <p className="support">
             {rejoinReasons[state.rejoinReason] ?? "Rejoin is unavailable."}
@@ -331,9 +341,9 @@ function QueueStatus({ state, event, now, submit, busy, opening, id }) {
         {phase === "lobby_open" ? "The lobby is open" : "The sale is open"}
       </h2>
       {phase === "lobby_open" && <p>{subtitles.lobby_open}</p>}
-      <button type="button" disabled={busy} onClick={() => submit(false)}>
+      <Button type="button" busy={busy} onClick={() => submit(false)}>
         Join waiting room
-      </button>
+      </Button>
     </>
   );
 }
@@ -354,47 +364,93 @@ function QueueScreen({ id }) {
     connecting: "Connecting to the ticket service…",
     connected: "Connected",
     reconnecting: "Reconnecting",
+    offline: "Connection lost",
   };
+  const saleStarts = Date.parse(state?.saleStartsAt ?? event?.saleStartsAt);
+  const waitingForSale =
+    ["scheduled", "lobby_open"].includes(state?.eventStatus) &&
+    saleStarts > now;
   return (
-    <main id="main-content" className="shell product-page queue-page">
-      <Link className="back-link" to={"/events/" + id}>
-        Back to event
-      </Link>
-      <h1>{event?.title ?? "Waiting room"}</h1>
-      {event?.isDemo && <p className="support">Demo event</p>}
-      <section className="queue-panel" aria-label="Waiting room">
-        <p className="sr-only" role="status">
-          {state?.entry?.status === "completed" ||
-          state?.order?.status === "paid"
-            ? announcements.completed
-            : state?.eventStatus === "sold_out"
-              ? "Sold out."
-              : state?.saleClosed
-                ? "Sale closed."
-                : announcements[state?.entry?.status]}
-        </p>
-        {state && (
-          <p className="queue-connection" role="status">
-            {connectionLabel[connection]}
+    <BookingFrame
+      title={event?.title ?? "Waiting room"}
+      banner={event}
+      stage="queue"
+      back={"/events/" + id}
+      backLabel="Back to event"
+      className="queue-page"
+    >
+      <div className="qt-queue-grid">
+        <section className="queue-panel" aria-label="Waiting room">
+          <p className="sr-only" role="status">
+            {state?.entry?.status === "completed" ||
+            state?.order?.status === "paid"
+              ? announcements.completed
+              : state?.eventStatus === "sold_out"
+                ? "Sold out."
+                : state?.saleClosed
+                  ? "Sale closed."
+                  : announcements[state?.entry?.status]}
           </p>
-        )}
-        {failure && (
-          <Failure
-            error={failure}
-            retry={() => {
-              query.refetch();
-              eventQuery.refetch();
-            }}
-          />
-        )}
-        {error && <Failure error={error} />}
-        {state && event ? (
-          <QueueStatus {...{ state, event, now, submit, busy, opening, id }} />
-        ) : (
-          !failure && <Loading>Loading waiting room…</Loading>
-        )}
-      </section>
-    </main>
+          {state && (
+            <p
+              className="queue-connection"
+              data-connection={connection}
+              role="status"
+            >
+              <Radio size={16} aria-hidden="true" />
+              {connectionLabel[connection]}
+            </p>
+          )}
+          {failure && (
+            <Failure
+              error={failure}
+              retry={() => {
+                query.refetch();
+                eventQuery.refetch();
+              }}
+            />
+          )}
+          {error && <Failure error={error} />}
+          {state && event ? (
+            <>
+              <QueueStatus
+                {...{ state, event, now, submit, busy, opening, id }}
+              />
+              {waitingForSale && (
+                <div className="qt-queue-countdown">
+                  <Clock3 size={18} aria-hidden="true" />
+                  <span>
+                    Sale opens in{" "}
+                    <strong aria-hidden="true">
+                      {saleCountdown(saleStarts - now)}
+                    </strong>
+                  </span>
+                  <time
+                    className="sr-only"
+                    dateTime={new Date(saleStarts).toISOString()}
+                  >
+                    {formatDate(saleStarts, event.timeZone)}
+                  </time>
+                </div>
+              )}
+            </>
+          ) : (
+            !failure && <Loading>Loading waiting room…</Loading>
+          )}
+        </section>
+        <div className="qt-queue-side">
+          {state && (
+            <details className="qt-reserve-help" open>
+              <summary>How the waiting room works</summary>
+              <p>
+                {subtitles.lobby_open} Stay connected here. When admitted,
+                you’ll have a limited time to choose seats.
+              </p>
+            </details>
+          )}
+        </div>
+      </div>
+    </BookingFrame>
   );
 }
 

@@ -2,7 +2,7 @@
 
 QueueTix manages high-demand reserved-seat sales. Attendees enter a waiting room, receive a time-limited admission pass, choose seats and pay. Organizers publish cinema, bus and concert layouts and monitor their own sales. Assigned staff scan signed QR tickets at the door.
 
-A service-level simulation of **5,000 users** and a separate **500-user HTTP and SSE run** passed locally. The HTTP run reached 100 open streams. The public deployment currently runs M4. [Live demo](https://queuetix.vercel.app/) · [Local M5 demo video](docs/evidence/admin-demo.mp4)
+A service-level simulation of **5,000 users** and a separate **500-user HTTP and SSE run** passed locally. The HTTP run reached 100 open streams. The public deployment predates M6. [Live demo](https://queuetix.vercel.app/) · [Local M5 demo video](docs/evidence/admin-demo.mp4)
 
 ![Committed admissions during the 5,000-user local service simulation, grouped by elapsed minute](docs/evidence/admissions.svg)
 
@@ -27,6 +27,8 @@ flowchart LR
 ```
 
 The Operations dashboard shows queue length, active passes and holds, inventory, admissions over time and a server-side integrity check. Admins can run an isolated demo. [Architecture and recovery](docs/architecture.md)
+
+M6 adds searchable event discovery, favourites, organizer profiles, a guided event builder and cover and gallery management. The booking experience includes responsive seat maps, a ticket wallet and authenticated PDF downloads. Admin, Operations and scanner routes share the management workspace.
 
 ## Measured local proof
 
@@ -63,6 +65,10 @@ Run `npm test`, `npm run lint`, `npm run format:check`, `npm run build` and `npm
 
 Render builds from the repository root with `npm ci --omit=dev --workspace=server && npm run build --workspace=server` and starts with `npm run start --workspace=server`. Vercel uses the `client` root, workspace sources outside the root enabled, `npm ci --include=dev --workspace=@queuetix/client`, `npm run build --workspace=@queuetix/client` and the `dist` output. Set Render's `CLIENT_ORIGIN` to the stable Vercel origin and Vercel's `VITE_API_URL` to the Render origin. Check `/health/ready`, the cached Atlas transaction probe at `/health/db` and the browser at `/smoke`.
 
-The deployed M4 release has owner-confirmed Test Mode checkout and purchasing. M5 has local evidence only. Actual webhook delivery, end-to-end refund reconciliation, physical camera and screen-reader checks remain open. The proposed M6 redesign and event image uploads are future work.
+Hosted M6 verification is pending. Earlier Test Mode checkout and purchasing were owner-confirmed. The benchmark report covers local workloads. Actual webhook delivery, end-to-end refund reconciliation, physical camera and screen-reader checks remain open. [M6 deployment and hosted checks](docs/deployment.md)
 
 The free deployment can sleep between requests. MongoDB retains the sale and run records while in-process presence and SSE subscribers are rebuilt on wake. Scaling to multiple backend instances would require shared presence and SSE fan-out (for example, Redis), plus coordinated admission jobs and a shared command budget. Hosted throughput requires measurement on the deployed stack.
+
+### Event images and discovery
+
+Events work with image uploads disabled. Set `ENABLE_EVENT_IMAGES=true` and the three `CLOUDINARY_*` values on the server to enable upload and cleanup. Use public-ready images with descriptive alt text. Discovery preserves existing event records and uses the saved layout to derive missing category and price information. [Server variable example](server/.env.example)

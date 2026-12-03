@@ -4,6 +4,9 @@ import { authRoutes, requireSession } from "./auth/auth.routes.js";
 import { createAuthService } from "./auth/auth.service.js";
 import { eventRoutes } from "./events/event.routes.js";
 import { createEventService } from "./events/event.service.js";
+import { contentRoutes } from "./events/content.routes.js";
+import { createEventImages } from "./events/images.js";
+import { imageRoutes } from "./events/images.routes.js";
 import { createBooking } from "./booking/index.js";
 import { bookingRoutes, bookingWebhooks } from "./booking/routes.js";
 import { queueRoutes } from "./queue/routes.js";
@@ -23,6 +26,8 @@ export function featureRoutes(
     queue,
     razorpay,
     simulations,
+    images,
+    imageProvider,
   },
   clock,
 ) {
@@ -41,7 +46,11 @@ export function featureRoutes(
         "/auth",
         "/me",
         "/events",
-        "/organizer/events",
+        "/organizer",
+        "/organizers",
+        "/admin/events",
+        "/admin/organizers",
+        "/manage/events",
         "/orders",
         "/tickets",
         "/payments",
@@ -82,9 +91,22 @@ export function featureRoutes(
   const session = requireSession(auth);
   router.use(authRoutes(auth, session));
   router.use(simulationRoutes(simulations, auth));
+  const events = createEventService({ ...models, connection, clock });
+  router.use(contentRoutes(models, events, session));
   router.use(
-    eventRoutes(createEventService({ ...models, connection, clock }), session),
+    imageRoutes(
+      images ??
+        createEventImages({
+          ...models,
+          connection,
+          clock,
+          provider: imageProvider,
+        }),
+      session,
+      clock,
+    ),
   );
+  router.use(eventRoutes(events, session));
   if (booking) {
     router.use(
       bookingRoutes(

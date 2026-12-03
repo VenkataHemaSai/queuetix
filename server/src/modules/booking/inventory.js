@@ -160,22 +160,24 @@ export function createInventory({
   const lastPayment = (orderId) =>
     Payment.findOne({ orderId }).sort({ processedAt: -1, _id: -1 }).lean();
 
-  async function myTickets(userId, page, limit) {
-    const result = await Ticket.find({ userId })
-      .sort({ issuedAt: -1, _id: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit + 1)
-      .lean();
-    const tickets = result.slice(0, limit);
+  async function ticketDetails(tickets, userId) {
+    if (tickets.length === 0) return [];
     const [events, orders] = await Promise.all([
-      Event.find({ _id: { $in: tickets.map(({ eventId }) => eventId) } })
-        .select("title venue startsAt timeZone")
+      Event.find({
+        _id: { $in: tickets.map(({ eventId }) => eventId) },
+        isSimulation: { $ne: true },
+      })
+        .select(
+          "title venue city startsAt timeZone cover category type isDemo status",
+        )
         .lean(),
       Order.find({
         _id: { $in: tickets.map(({ orderId }) => orderId) },
         userId,
         status: "paid",
-      }).lean(),
+      })
+        .select("eventId seatLines amount currency")
+        .lean(),
     ]);
     const eventById = new Map(
       events.map((event) => [String(event._id), event]),
@@ -183,41 +185,89 @@ export function createInventory({
     const orderById = new Map(
       orders.map((order) => [String(order._id), order]),
     );
+    return tickets.flatMap((ticket) => {
+      const event = eventById.get(String(ticket.eventId));
+      const order = orderById.get(String(ticket.orderId));
+      if (!event || !order || !sameId(order.eventId, event._id)) return [];
+      const seat = order.seatLines.find(({ seatId }) =>
+        sameId(seatId, ticket.seatId),
+      );
+      if (!seat) return [];
+      const {
+        title,
+        venue,
+        city,
+        startsAt,
+        timeZone,
+        category,
+        type,
+        status,
+        cover,
+        isDemo,
+      } = event;
+      const photo = cover && {
+        id: cover.id,
+        url: cover.url,
+        width: cover.width,
+        height: cover.height,
+        alt: cover.alt,
+      };
+      return [
+        {
+          id: String(ticket._id),
+          status: ticket.status,
+          scannedAt: ticket.scannedAt,
+          qrPayload: ticket.qrPayload,
+          event: {
+            id: String(event._id),
+            title,
+            venue,
+            city,
+            startsAt,
+            timeZone,
+            category,
+            type,
+            status,
+            cover: photo,
+            isDemo,
+          },
+          order: {
+            id: String(order._id),
+            amount: order.amount,
+            currency: order.currency,
+          },
+          seat,
+        },
+      ];
+    });
+  }
+
+  async function myTickets(userId, page, limit, orderId) {
+    const result = await Ticket.find({ userId, ...(orderId && { orderId }) })
+      .sort({ issuedAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit + 1)
+      .lean();
     return {
       page,
       hasNext: result.length > limit,
-      tickets: tickets.flatMap((ticket) => {
-        const event = eventById.get(String(ticket.eventId)),
-          order = orderById.get(String(ticket.orderId));
-        if (!event || !order) return [];
-        const line = order.seatLines.find(({ seatId }) =>
-          sameId(seatId, ticket.seatId),
-        );
-        if (!line) return [];
-        return [
-          {
-            id: String(ticket._id),
-            status: ticket.status,
-            scannedAt: ticket.scannedAt,
-            qrPayload: ticket.qrPayload,
-            event: {
-              id: String(ticket.eventId),
-              title: event.title,
-              venue: event.venue,
-              startsAt: event.startsAt,
-              timeZone: event.timeZone,
-            },
-            order: {
-              id: String(order._id),
-              amount: order.amount,
-              currency: order.currency,
-            },
-            seat: line,
-          },
-        ];
-      }),
+      tickets: await ticketDetails(result.slice(0, limit), userId),
     };
   }
 
-  return { listSeats, bestAvailable, bookingState, lastPayment, myTickets };
+  async function getTicket(id, userId) {
+    const record = await Ticket.findOne({ _id: id, userId }).lean();
+    const [ticket] = record ? await ticketDetails([record], userId) : [];
+    if (!ticket) throw fail(404, "TICKET_NOT_FOUND", "Ticket not found.");
+    return ticket;
+  }
+
+  return {
+    listSeats,
+    bestAvailable,
+    bookingState,
+    lastPayment,
+    myTickets,
+    getTicket,
+  };
 }

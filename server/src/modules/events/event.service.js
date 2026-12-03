@@ -2,8 +2,12 @@ import { buildLayout, layoutSeats } from "../../../../shared/seat-layout.js";
 import { HttpError } from "../../lib/http.js";
 import { withTxn } from "../../lib/db.js";
 import { publishedStatuses } from "./event.model.js";
+import {
+  eventCategory,
+  layoutCategories,
+} from "../../../../shared/event-categories.js";
 
-const publicEvents = {
+export const publicEvents = {
   status: { $in: publishedStatuses },
   isSimulation: false,
 };
@@ -16,7 +20,7 @@ const publicationChanged = () =>
     "This draft changed. Review the updated event before publishing.",
   );
 
-function summary(event) {
+export function summary(event) {
   const {
     title,
     description,
@@ -45,15 +49,32 @@ function summary(event) {
     lobbyOpensAt,
     totalSeats,
     isDemo,
+    category: eventCategory(event),
+    tags: event.tags ?? [],
+    shortDescription: event.shortDescription ?? "",
+    city: event.city ?? "",
+    address: event.address ?? "",
+    featured: event.featured === true,
+    cover: publicPhoto(event.cover),
     tierPrices: event.layout.tierPrices,
   };
 }
 
-function detail(event) {
-  return { ...summary(event), layout: event.layout };
+export function publicPhoto(photo) {
+  if (!photo) return null;
+  const { id, url, width, height, alt } = photo;
+  return { id, url, width, height, alt };
 }
 
-function organizerDetail(event) {
+function detail(event) {
+  return {
+    ...summary(event),
+    layout: event.layout,
+    gallery: (event.gallery ?? []).map(publicPhoto),
+  };
+}
+
+export function organizerDetail(event) {
   const {
     revision,
     maxActive,
@@ -64,6 +85,7 @@ function organizerDetail(event) {
   } = event;
   return {
     ...detail(event),
+    imageRevision: event.imageRevision ?? 0,
     revision,
     maxActive,
     overAdmitBuffer,
@@ -76,12 +98,40 @@ function organizerDetail(event) {
 function eventData({ tierPrices, ...input }) {
   return {
     ...input,
+    ...metadata(input),
+    startingPrice: Math.min(...Object.values(tierPrices)),
     layout: buildLayout(input.type, tierPrices),
     lobbyOpensAt: new Date(Date.parse(input.saleStartsAt) - 10 * 60_000),
   };
 }
 
-export function createEventService({ Event, Seat, connection, clock }) {
+const cityKey = (city) => city.normalize("NFKC").trim().toLowerCase();
+function metadata(input) {
+  return input.city === undefined ? {} : { cityKey: cityKey(input.city) };
+}
+
+const sortKeys = {
+  date: { startsAt: 1, _id: 1 },
+  recent: { createdAt: -1, _id: -1 },
+  price: { startingPrice: 1, _id: 1 },
+};
+
+const legacyPrice = {
+  $min: {
+    $map: {
+      input: { $objectToArray: { $ifNull: ["$layout.tierPrices", {}] } },
+      in: "$$this.v",
+    },
+  },
+};
+
+export function createEventService({
+  Event,
+  Seat,
+  OrganizerProfile,
+  connection,
+  clock,
+}) {
   const moment = () => clock.now().toISOString();
   const own = (organizerId) => ({ organizerId, isSimulation: false });
 
@@ -90,6 +140,7 @@ export function createEventService({ Event, Seat, connection, clock }) {
       .sort(sort)
       .skip((page - 1) * limit)
       .limit(limit + 1)
+      .maxTimeMS(2000)
       .lean();
     return {
       events: events.slice(0, limit).map(summary),
@@ -99,15 +150,114 @@ export function createEventService({ Event, Seat, connection, clock }) {
   }
 
   return {
-    listPublic: (pagination) =>
-      list(publicEvents, { startsAt: 1, _id: 1 }, pagination),
+    async listPublic(input, organizerId) {
+      const {
+        q,
+        category,
+        city,
+        from,
+        until,
+        minPrice,
+        maxPrice,
+        currency,
+        sort = "date",
+        featured,
+        upcoming,
+        page,
+        limit,
+      } = input;
+      const filter = { ...publicEvents };
+      if (organizerId) filter.organizerId = organizerId;
+      if (q) {
+        const terms = q.match(/[\p{L}\p{N}]+/gu);
+        if (!terms) return { page, events: [], hasNext: false };
+        const legacy = Object.entries(layoutCategories)
+          .filter(([, value]) =>
+            terms.some((term) => term.toLowerCase() === value),
+          )
+          .map(([type]) => type);
+        filter.$text = { $search: [...terms, ...legacy].join(" ") };
+      }
+      if (category) {
+        const legacy = Object.keys(layoutCategories).find(
+          (key) => layoutCategories[key] === category,
+        );
+        filter.$or = [
+          { category },
+          {
+            category: null,
+            type: legacy ?? { $nin: Object.keys(layoutCategories) },
+          },
+        ];
+      }
+      if (city) filter.cityKey = cityKey(city);
+      if (featured === true) filter.featured = true;
+      if (featured === false) filter.featured = { $ne: true };
+      if (upcoming)
+        filter.status = {
+          $in: publishedStatuses.filter((status) => status !== "ended"),
+        };
+      if (from || until || upcoming) {
+        const start = from ? new Date(from) : null;
+        filter.startsAt = {
+          ...(upcoming
+            ? {
+                $gte: new Date(
+                  Math.max(+clock.now(), start ? +start : -Infinity),
+                ),
+              }
+            : start && { $gte: start }),
+          ...(until && { $lt: new Date(until) }),
+        };
+      }
+
+      const priced =
+        minPrice !== undefined || maxPrice !== undefined || sort === "price";
+      if (currency || priced) filter.currency = currency ?? "INR";
+      if (!priced) return list(filter, sortKeys[sort], input);
+      const results = await Event.aggregate([
+        { $match: filter },
+        {
+          $set: { startingPrice: { $ifNull: ["$startingPrice", legacyPrice] } },
+        },
+        {
+          $match: {
+            startingPrice: {
+              $gte: minPrice ?? 0,
+              ...(maxPrice !== undefined && { $lte: maxPrice }),
+            },
+          },
+        },
+        { $sort: sortKeys[sort] },
+        { $skip: (page - 1) * limit },
+        { $limit: limit + 1 },
+      ]).option({ maxTimeMS: 2000 });
+      return {
+        events: results.slice(0, limit).map(summary),
+        page,
+        hasNext: results.length > limit,
+      };
+    },
     listOwned: (owner, pagination) =>
       list(own(owner), { updatedAt: -1, _id: -1 }, pagination),
 
     async getPublic(id) {
       const event = await Event.findOne({ _id: id, ...publicEvents }).lean();
       if (!event) throw notFound();
-      return { event: detail(event), serverTime: moment() };
+      const organizer = await OrganizerProfile.findOne({
+        ownerId: event.organizerId,
+      })
+        .select("publicId displayName")
+        .lean();
+      return {
+        event: {
+          ...detail(event),
+          organizer: organizer
+            ? { id: organizer.publicId, displayName: organizer.displayName }
+            : null,
+        },
+        serverTime: moment(),
+      };
     },
 
     async getOwned(id, owner) {
@@ -136,6 +286,16 @@ export function createEventService({ Event, Seat, connection, clock }) {
         "EVENT_CHANGED",
         "This draft changed. Reload the current version before editing again.",
       );
+    },
+
+    async editPublishedMetadata(id, owner, input) {
+      const event = await Event.findOneAndUpdate(
+        { _id: id, ...own(owner), status: { $in: publishedStatuses } },
+        { $set: { ...input, ...metadata(input) } },
+        { new: true, runValidators: true },
+      ).lean();
+      if (!event) throw notFound();
+      return organizerDetail(event);
     },
 
     publish(id, owner, revision) {

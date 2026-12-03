@@ -38,13 +38,18 @@ export function Empty({ title, children }) {
   );
 }
 
-export function Pagination({ page, hasNext, path }) {
+export function Pagination({ page, hasNext, path, params }) {
   if (page <= 1 && !hasNext) return null;
+  const url = (number) => {
+    const query = new URLSearchParams(params);
+    query.set("page", number);
+    return path + "?" + query;
+  };
   return (
     <nav className="pagination" aria-label="Event pages">
-      {page > 1 && <Link to={`${path}?page=${page - 1}`}>Previous</Link>}
+      {page > 1 && <Link to={url(page - 1)}>Previous</Link>}
       <span>Page {page}</span>
-      {hasNext && <Link to={`${path}?page=${page + 1}`}>Next</Link>}
+      {hasNext && <Link to={url(page + 1)}>Next</Link>}
     </nav>
   );
 }

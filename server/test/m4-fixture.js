@@ -7,6 +7,7 @@ import { createFakeClock } from "../src/lib/clock.js";
 import { connectMongo } from "../src/lib/db.js";
 import { initializeModels } from "../src/modules/models.js";
 import { createQueueRuntime } from "../src/modules/queue/index.js";
+import { createEventImages } from "../src/modules/events/images.js";
 import { buildLayout, layoutSeats } from "../../shared/seat-layout.js";
 
 export const env = {
@@ -92,6 +93,12 @@ export async function fixture({ models, connection }, overrides = {}) {
     await booking.issuePass(event._id, userId);
     return place(userId, seat, key);
   }
+  const images = createEventImages({
+    ...models,
+    connection,
+    clock,
+    provider: overrides.imageProvider,
+  });
   const api = request(
     createApp({
       clientOrigins: [],
@@ -102,6 +109,7 @@ export async function fixture({ models, connection }, overrides = {}) {
         env: config,
         booking,
         queue,
+        images,
         razorpay: overrides.razorpay?.({ models, booking, clock }),
       },
     }),
@@ -130,5 +138,6 @@ export async function fixture({ models, connection }, overrides = {}) {
     models,
     begin,
     place,
+    cleanupImages: images.cleanup,
   };
 }

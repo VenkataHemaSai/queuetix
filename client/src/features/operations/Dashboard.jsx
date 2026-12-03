@@ -1,125 +1,49 @@
+import {
+  Armchair,
+  Clock3,
+  CalendarDays,
+  MapPin,
+  UsersRound,
+  Ticket,
+  ShieldCheck,
+  ArrowLeftRight,
+  RotateCw,
+} from "lucide-react";
+import { CategoryArtwork, EventPhoto } from "../events/EventPhoto.jsx";
+import { categories } from "../../../../shared/event-categories.js";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useParams, useSearchParams } from "react-router-dom";
-import { Empty, Failure, Loading, Pagination } from "../../ui.jsx";
+import { Link, useParams } from "react-router-dom";
+import { Badge, Button } from "../../design/components.jsx";
+import { Failure, Loading } from "../../ui.jsx";
 import { useSession } from "../auth/session.jsx";
-import { formatDate, pageNumber, statusNames } from "../events/presentation.js";
+import { formatDate, statusNames } from "../events/presentation.js";
 import { OperationsAccess } from "./access.jsx";
-import { Simulation } from "./Simulation.jsx";
-import { EventMetricValues, useEventMetrics } from "./EventMetrics.jsx";
+import { useEventMetrics } from "./EventMetrics.jsx";
+import { FeaturedToggle } from "./FeaturedToggle.jsx";
+import { EventCatalogue, useOperationsEvents } from "./EventCatalogue.jsx";
+import { ManagementPage, MetricStrip } from "./ManagementViews.jsx";
+import { OperationalMetrics } from "./OperationalMetrics.jsx";
+import { StaffAssignments } from "./StaffAssignments.jsx";
 
 const roles = ["organizer", "admin"];
 
 function EventList() {
-  const { user, request } = useSession();
-  const [params] = useSearchParams();
-  const page = pageNumber(params);
-  const query = useQuery({
-    queryKey: ["operations", user.id, "events", page],
-    queryFn: ({ signal }) =>
-      request("/operations/events?page=" + page, { signal }),
-  });
+  const { user } = useSession();
+  const { page, query } = useOperationsEvents();
   return (
-    <main id="main-content" className="shell product-page ops-page">
-      <h1>Event operations</h1>
-      {user.role === "admin" && (
-        <Simulation userId={user.id} request={request} />
-      )}
-      {query.isPending && <Loading>Loading events…</Loading>}
-      {query.isError && (
-        <Failure error={query.error} retry={() => query.refetch()} />
-      )}
-      {query.data &&
-        (query.data.events.length ? (
-          <>
-            <ul className="ops-events">
-              {query.data.events.map((event) => (
-                <li className="booking-card" key={event.id}>
-                  <div>
-                    <h2>
-                      <Link to={"/operations/events/" + event.id}>
-                        {event.title}
-                      </Link>
-                    </h2>
-                    <time dateTime={event.startsAt}>
-                      {formatDate(event.startsAt, event.timeZone)}
-                    </time>
-                  </div>
-                  <span className="status-tag">
-                    {statusNames[event.status]}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <Pagination
-              path="/operations/events"
-              page={page}
-              hasNext={query.data.hasNext}
-            />
-          </>
-        ) : (
-          <Empty title="No published events">
-            Published events you can manage appear here.
-          </Empty>
-        ))}
-    </main>
-  );
-}
-
-function Admissions({ data }) {
-  const peak = Math.max(0, ...data.admissions.map(({ count }) => count));
-  const time = new Intl.DateTimeFormat(undefined, {
-    timeZone: data.event.timeZone,
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  return (
-    <section className="booking-card" aria-labelledby="admissions-heading">
-      <h2 id="admissions-heading">Admissions per minute</h2>
-      <p className="support">
-        Counts come from recorded admission passes. The current minute is
-        partial.
-      </p>
-      {peak ? (
-        <>
-          <div className="ops-chart" aria-hidden="true">
-            {data.admissions.map(({ start, count }) => (
-              <div key={start}>
-                <span style={{ height: (count / peak) * 100 + "%" }} />
-              </div>
-            ))}
-          </div>
-          <details>
-            <summary>View admission figures</summary>
-            <table className="ops-table">
-              <caption className="sr-only">
-                Recorded admissions per minute
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Minute</th>
-                  <th scope="col">Admissions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.admissions.map(({ start, count }) => (
-                  <tr key={start}>
-                    <th scope="row">
-                      <time dateTime={start}>
-                        {time.format(new Date(start))}
-                      </time>
-                    </th>
-                    <td>{count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </details>
-        </>
-      ) : (
-        <p>No admissions were recorded in this window.</p>
-      )}
-    </section>
+    <ManagementPage
+      title="Event operations"
+      description="Select an event to monitor its inventory, queue and booking activity."
+      action={
+        user.role === "admin" && (
+          <Button to="/operations/simulation" variant="secondary">
+            Open simulator
+          </Button>
+        )
+      }
+    >
+      <EventCatalogue page={page} query={query} />
+    </ManagementPage>
   );
 }
 
@@ -149,14 +73,20 @@ function Integrity({ id, zone, request }) {
     </time>
   );
   return (
-    <section className="booking-card" aria-labelledby="integrity-heading">
-      <h2 id="integrity-heading">Inventory integrity</h2>
+    <section
+      className="ops-panel ops-integrity"
+      aria-labelledby="integrity-heading"
+    >
+      <h2 id="integrity-heading">
+        <ShieldCheck size={20} aria-hidden="true" /> Inventory integrity
+      </h2>
+      {!busy && !fault && !lastCompleted && <Badge>Not yet checked</Badge>}
       <p className="support">
         Check seat ownership, tickets and booking counts for this event.
       </p>
-      <button type="button" disabled={busy} onClick={run}>
+      <Button variant="secondary" disabled={busy} onClick={run}>
         Run integrity check
-      </button>
+      </Button>
       {busy && <Loading>Checking event integrity…</Loading>}
       {fault && (
         <>
@@ -207,49 +137,101 @@ function EventDashboard() {
   const query = useEventMetrics(id);
   const data = query.data;
   return (
-    <main id="main-content" className="shell product-page ops-page">
-      <Link className="back-link" to="/operations/events">
-        All operations events
-      </Link>
-      <div className="page-top">
-        <h1>{data?.event.title ?? "Event operations"}</h1>
-        {query.isSuccess && user.role === "organizer" && (
-          <Link className="secondary-action" to={`/organizer/events/${id}`}>
-            Manage Event
+    <ManagementPage
+      className="ops-dashboard"
+      title="Operations dashboard"
+      action={
+        <div className="actions">
+          <Link className="ops-switch" to="/operations/events">
+            <ArrowLeftRight size={15} /> All operations events
           </Link>
-        )}
-      </div>
+          {data && user.role === "organizer" && (
+            <Button variant="secondary" to={"/organizer/events/" + id}>
+              Manage Event
+            </Button>
+          )}
+          {data && user.role === "admin" && (
+            <Button variant="secondary" to={"/events/" + id}>
+              Preview event
+            </Button>
+          )}
+        </div>
+      }
+    >
       {query.isPending && <Loading>Loading event metrics…</Loading>}
-      {query.isError && (
-        <Failure error={query.error} retry={() => query.refetch()} />
-      )}
+      {query.isError && <Failure error={query.error} retry={query.refetch} />}
       {data && (
         <>
-          <div className="ops-meta">
-            <span className="status-tag">{statusNames[data.event.status]}</span>
-            <p className="support">
-              Last updated{" "}
-              <time dateTime={data.asOf}>
-                {formatDate(data.asOf, data.event.timeZone)}
-              </time>
-            </p>
-            <button
-              className="secondary-action"
-              type="button"
-              disabled={query.isFetching}
-              onClick={() => query.refetch()}
-            >
-              Refresh metrics
-            </button>
-          </div>
-          <EventMetricValues values={data.metrics} />
-          {data.metrics.availableSeats === null && (
-            <p className="notice notice-error">
-              Seat inventory could not be verified.
-            </p>
-          )}
-          <div className="ops-sections">
-            <Admissions data={data} />
+          <section className="ops-event-banner" aria-label="Selected event">
+            <div className="ops-banner-art">
+              <EventPhoto
+                photo={data.event.cover}
+                sizes="(min-width: 900px) 270px, 95vw"
+                fallback={<CategoryArtwork category={data.event.category} />}
+              />
+            </div>
+            <div className="ops-banner-body">
+              <div className="ops-tags">
+                <Badge
+                  tone={data.event.status === "on_sale" ? "success" : "neutral"}
+                >
+                  {statusNames[data.event.status]}
+                </Badge>
+                {data.event.category && (
+                  <Badge>{categories[data.event.category]}</Badge>
+                )}
+              </div>
+              <h2>{data.event.title}</h2>
+              <div className="ops-event-facts">
+                {data.event.startsAt && (
+                  <span>
+                    <CalendarDays size={15} />
+                    {formatDate(data.event.startsAt, data.event.timeZone)}
+                  </span>
+                )}
+                {data.event.venue && (
+                  <span>
+                    <MapPin size={15} />
+                    {[data.event.venue, data.event.city]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
+                )}
+                {data.event.totalSeats != null && (
+                  <span>
+                    <Armchair size={15} />
+                    Capacity {data.event.totalSeats}
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="ops-snapshot">
+              <p className="support">
+                {query.isError ? "Last successful snapshot" : "Last updated"}{" "}
+                <time dateTime={data.asOf}>
+                  {formatDate(data.asOf, data.event.timeZone)}
+                </time>
+              </p>
+              <Button
+                variant="secondary"
+                disabled={query.isFetching}
+                onClick={() => query.refetch()}
+              >
+                <RotateCw size={15} /> Refresh metrics
+              </Button>
+            </div>
+          </section>
+          <MetricStrip
+            items={[
+              ["Total seats", data.event.totalSeats, Armchair],
+              ["Available seats", data.metrics.availableSeats, Armchair],
+              ["Held seats", data.metrics.heldSeats, Clock3],
+              ["Sold seats", data.metrics.soldSeats, Ticket],
+              ["Active passes", data.metrics.activeAdmissions, UsersRound],
+            ]}
+          />
+          <div className="ops-report-grid">
+            <OperationalMetrics data={data} />
             <Integrity
               key={id}
               id={id}
@@ -257,9 +239,15 @@ function EventDashboard() {
               request={request}
             />
           </div>
+          {user.role === "admin" && (
+            <div className="ops-grid">
+              <FeaturedToggle key={id} id={id} />
+              <StaffAssignments key={id} id={id} />
+            </div>
+          )}
         </>
       )}
-    </main>
+    </ManagementPage>
   );
 }
 

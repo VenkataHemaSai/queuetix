@@ -1,17 +1,37 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import { useSession } from "./features/auth/session.jsx";
+import { lazy, Suspense, useEffect } from "react";
+import { Link, Route, Routes, useLocation } from "react-router-dom";
+import { AppLayout } from "./design/AppLayout.jsx";
 import { PRODUCT_NAME } from "./product.js";
 import { Loading } from "./ui.jsx";
 
 const Events = lazy(() =>
-  import("./features/events/EventPages.jsx").then(({ Events }) => ({
+  import("./features/events/Discovery.jsx").then(({ Events }) => ({
     default: Events,
+  })),
+);
+const Home = lazy(() =>
+  import("./features/events/Discovery.jsx").then(({ Home }) => ({
+    default: Home,
   })),
 );
 const EventDetail = lazy(() =>
   import("./features/events/EventPages.jsx").then(({ EventDetail }) => ({
     default: EventDetail,
+  })),
+);
+const SavedEvents = lazy(() =>
+  import("./features/events/ContentPages.jsx").then(({ SavedEvents }) => ({
+    default: SavedEvents,
+  })),
+);
+const OrganizerProfile = lazy(() =>
+  import("./features/events/ContentPages.jsx").then(({ OrganizerProfile }) => ({
+    default: OrganizerProfile,
+  })),
+);
+const PublicOrganizer = lazy(() =>
+  import("./features/events/ContentPages.jsx").then(({ PublicOrganizer }) => ({
+    default: PublicOrganizer,
   })),
 );
 const Login = lazy(() =>
@@ -65,120 +85,65 @@ const Dashboard = lazy(() =>
     default: Dashboard,
   })),
 );
+const Admin = lazy(() =>
+  import("./features/operations/Admin.jsx").then(({ Admin }) => ({
+    default: Admin,
+  })),
+);
+const SimulationPage = lazy(() =>
+  import("./features/operations/Simulation.jsx").then(({ SimulationPage }) => ({
+    default: SimulationPage,
+  })),
+);
 const StaffScanner = lazy(() =>
   import("./features/operations/Scanner.jsx").then(({ StaffScanner }) => ({
     default: StaffScanner,
   })),
 );
-
-function Header({ smoke }) {
-  const { status, user } = useSession();
-  const [open, setOpen] = useState(false);
-  const toggle = useRef(null);
-  const close = () => setOpen(false);
-  const signedIn = status === "signed-in";
-  return (
-    <header
-      className="site-header"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && open) {
-          close();
-          toggle.current?.focus();
-        }
-      }}
-    >
-      <div className="shell app-header">
-        <Link className="wordmark" to="/" onClick={close}>
-          {PRODUCT_NAME}
-        </Link>
-        <button
-          ref={toggle}
-          type="button"
-          className="secondary-action menu-toggle"
-          aria-expanded={open}
-          aria-controls="primary-nav"
-          onClick={() => setOpen(!open)}
-        >
-          {open ? "Close menu" : "Menu"}
-        </button>
-        <nav
-          id="primary-nav"
-          aria-label="Main navigation"
-          className={open ? "menu-open" : ""}
-        >
-          <NavLink to="/events" onClick={close}>
-            Events
-          </NavLink>
-          {signedIn && user.role === "organizer" && (
-            <NavLink to="/organizer/events" onClick={close}>
-              Manage events
-            </NavLink>
-          )}
-          {signedIn && user.role === "attendee" && (
-            <NavLink to="/tickets" onClick={close}>
-              My tickets
-            </NavLink>
-          )}
-          {signedIn &&
-            !user.isGuest &&
-            ["organizer", "admin"].includes(user.role) && (
-              <NavLink to="/operations/events" onClick={close}>
-                Operations
-              </NavLink>
-            )}
-          {signedIn && !user.isGuest && user.role === "staff" && (
-            <NavLink to="/staff/scanner" onClick={close}>
-              Staff scanner
-            </NavLink>
-          )}
-          {status !== "loading" && (
-            <NavLink
-              to={signedIn || status === "error" ? "/account" : "/login"}
-              onClick={close}
-            >
-              {signedIn || status === "error" ? "Account" : "Sign in"}
-            </NavLink>
-          )}
-          {smoke && (
-            <NavLink to="/smoke" onClick={close}>
-              Service checks
-            </NavLink>
-          )}
-        </nav>
-      </div>
-    </header>
-  );
-}
+const AdminImages = lazy(() =>
+  import("./features/operations/FeaturedToggle.jsx").then(
+    ({ AdminImages }) => ({ default: AdminImages }),
+  ),
+);
 
 export function App() {
   const { pathname } = useLocation();
   const smoke = /^\/smoke\/?$/.test(pathname);
+  const kind = /^\/(login|account)(\/|$)/.test(pathname)
+    ? "auth"
+    : /^\/(admin|organizer|operations|staff)(\/|$)/.test(pathname)
+      ? "management"
+      : /^\/(checkout|tickets)(\/|$)|^\/events\/[^/]+\/(book|queue)/.test(
+            pathname,
+          )
+        ? "booking"
+        : "public";
   useEffect(() => {
     const page = smoke
       ? "Service checks"
-      : pathname.startsWith("/operations/")
-        ? "Event operations"
-        : pathname === "/staff/scanner"
-          ? "Staff scanner"
-          : pathname.startsWith("/organizer")
-            ? "Manage events"
-            : pathname.startsWith("/checkout/")
-              ? "Checkout"
-              : pathname === "/tickets"
-                ? "My tickets"
-                : pathname === "/login"
-                  ? "Sign in"
-                  : pathname === "/account"
-                    ? "Account"
-                    : "Events";
+      : pathname === "/admin"
+        ? "Administration"
+        : pathname === "/operations/simulation"
+          ? "Demo simulation"
+          : pathname.startsWith("/operations/")
+            ? "Event operations"
+            : pathname === "/staff/scanner"
+              ? "Staff scanner"
+              : pathname.startsWith("/organizer")
+                ? "Manage events"
+                : pathname.startsWith("/checkout/")
+                  ? "Checkout"
+                  : pathname === "/tickets"
+                    ? "My tickets"
+                    : pathname === "/login"
+                      ? "Sign in"
+                      : pathname === "/account"
+                        ? "Account"
+                        : "Events";
     document.title = `${page} | ${PRODUCT_NAME}`;
   }, [pathname, smoke]);
   return (
-    <>
-      <a className="skip-link" href="#main-content">
-        Skip to content
-      </a>
-      <Header key={pathname} smoke={smoke} />
+    <AppLayout pathname={pathname} kind={kind}>
       <Suspense
         fallback={
           <main id="main-content" className="shell product-page">
@@ -187,16 +152,26 @@ export function App() {
         }
       >
         <Routes>
-          <Route path="/" element={<Events home />} />
+          <Route path="/" element={<Home />} />
           <Route path="/events" element={<Events />} />
           <Route path="/events/:id" element={<EventDetail />} />
+          <Route path="/saved" element={<SavedEvents />} />
+          <Route path="/organizers/:id" element={<PublicOrganizer />} />
+          <Route path="/organizer/profile" element={<OrganizerProfile />} />
           <Route path="/events/:id/book" element={<BookingPage />} />
           <Route path="/events/:id/queue" element={<WaitingRoom />} />
           <Route path="/checkout/:id" element={<CheckoutPage />} />
           <Route path="/tickets" element={<TicketsPage />} />
+          <Route path="/tickets/:id" element={<TicketsPage />} />
           <Route path="/staff/scanner" element={<StaffScanner />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="/operations/simulation" element={<SimulationPage />} />
           <Route path="/operations/events" element={<Dashboard />} />
           <Route path="/operations/events/:id" element={<Dashboard detail />} />
+          <Route
+            path="/operations/events/:id/images"
+            element={<AdminImages />}
+          />
           <Route path="/login" element={<Login />} />
           <Route path="/account" element={<Account />} />
           <Route path="/organizer/events" element={<OrganizerList />} />
@@ -214,6 +189,6 @@ export function App() {
           />
         </Routes>
       </Suspense>
-    </>
+    </AppLayout>
   );
 }

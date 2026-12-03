@@ -58,7 +58,7 @@
 }
 .discovery-intro h1,
 .editorial-heading {
-  font-family: var(--font-serif);
+  font-family: var(--font-heading);
   font-size: 34px;
   font-weight: 500;
   line-height: 1.15;
@@ -240,6 +240,8 @@
 }
 .back-link {
   margin-bottom: 12px;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 .event-detail-intro,
 .detail-grid {

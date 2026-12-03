@@ -1,3 +1,4 @@
+import { categories } from "../../../../shared/event-categories.js";
 import { Schema } from "mongoose";
 import { templates } from "../../../../shared/seat-layout.js";
 
@@ -10,10 +11,33 @@ export const publishedStatuses = [
   "ended",
 ];
 
+const photoSchema = new Schema(
+  {
+    id: String,
+    publicId: String,
+    url: String,
+    width: Number,
+    height: Number,
+    alt: String,
+  },
+  { _id: false },
+);
+
 export const eventSchema = new Schema(
   {
     organizerId: { type: Schema.Types.ObjectId, required: true, ref: "User" },
     staffIds: [{ type: Schema.Types.ObjectId, ref: "User" }],
+    category: { type: String, enum: Object.keys(categories) },
+    tags: { type: [String], default: undefined },
+    shortDescription: String,
+    city: String,
+    cityKey: String,
+    address: String,
+    featured: { type: Boolean, default: false },
+    cover: photoSchema,
+    gallery: { type: [photoSchema], default: undefined },
+    imageRevision: { type: Number, default: 0 },
+    startingPrice: Number,
     title: { type: String, required: true },
     description: { type: String, required: true },
     venue: { type: String, required: true },
@@ -58,3 +82,23 @@ eventSchema.index({ status: 1, startsAt: 1 });
 eventSchema.index({ organizerId: 1, updatedAt: -1, _id: -1 });
 eventSchema.index({ isSimulation: 1, startsAt: 1, _id: 1 });
 eventSchema.index({ staffIds: 1, startsAt: -1 });
+eventSchema.index({ "cover.publicId": 1 }, { sparse: true });
+eventSchema.index({ "gallery.publicId": 1 }, { sparse: true });
+
+eventSchema.index({ isSimulation: 1, category: 1, startsAt: 1, _id: 1 });
+eventSchema.index({ isSimulation: 1, cityKey: 1, startsAt: 1, _id: 1 });
+eventSchema.index({ isSimulation: 1, featured: 1, startsAt: 1, _id: 1 });
+eventSchema.index({ isSimulation: 1, currency: 1, startingPrice: 1, _id: 1 });
+eventSchema.index({ isSimulation: 1, createdAt: -1, _id: -1 });
+eventSchema.index(
+  {
+    isSimulation: 1,
+    title: "text",
+    venue: "text",
+    city: "text",
+    category: "text",
+    tags: "text",
+    type: "text",
+  },
+  { default_language: "none" },
+);

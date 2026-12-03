@@ -1,0 +1,139 @@
+.qt-collection-page {
+  padding-block: clamp(1.8rem, 4vw, 3.8rem) var(--qt-space-section);
+}
+.qt-collection-page > .qt-container > .qt-heading {
+  margin-bottom: 1.25rem;
+  align-items: center;
+}
+.qt-collection-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: clamp(1.4rem, 5vw, 3rem) 1rem;
+  text-align: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.8rem;
+}
+.qt-collection-empty > svg {
+  color: var(--color-brand);
+}
+.qt-collection-empty .empty {
+  padding: 0;
+  border: 0;
+}
+.qt-organizer-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(0.9rem, 3vw, 1.6rem);
+  padding: clamp(1.05rem, 4vw, 2.4rem);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--qt-shadow-card);
+  border-radius: 0.72rem;
+  background: var(--color-surface);
+  margin-bottom: 2rem;
+}
+.qt-organizer-mark {
+  display: grid;
+  place-items: center;
+  width: clamp(2.65rem, 6vw, 4.65rem);
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 50%;
+  color: var(--color-brand-hover);
+  background: var(--color-brand-soft);
+  font-family: var(--font-heading);
+  font-size: clamp(1.2rem, 3vw, 2rem);
+  font-weight: 760;
+}
+.qt-organizer-label {
+  color: var(--color-text-muted);
+  font-weight: 650;
+  font-size: 0.78rem;
+}
+.qt-organizer-intro h1 {
+  font-size: clamp(1.55rem, 4.5vw, 3rem);
+  letter-spacing: -0.05em;
+  line-height: 1.14;
+  margin-block: 0.18em;
+  overflow-wrap: anywhere;
+}
+.qt-organizer-bio {
+  max-width: 65ch;
+  color: var(--color-text-muted);
+  margin-top: 0.55rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.qt-organizer-website {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--target-height);
+  font-size: 0.84rem;
+  font-weight: 690;
+}
+
+.qt-collection-page > .qt-container > .qt-heading:first-child {
+  padding-block: 1.2rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.qt-collection-page .qt-heading h1 {
+  font-size: clamp(2.4rem, 5vw, 4.1rem);
+}
+.qt-organizer-intro {
+  align-items: center;
+}
+
+.qt-profile-spotlight {
+  margin-left: auto;
+  align-self: stretch;
+  width: min(32%, 22rem);
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 0.85rem;
+  background: var(--color-surface-alt);
+  overflow: hidden;
+  min-height: 8rem;
+}
+.qt-profile-spotlight img {
+  height: 100%;
+  width: 100%;
+  position: absolute;
+  object-fit: cover;
+}
+.qt-profile-spotlight span {
+  position: absolute;
+  bottom: 0.5rem;
+  left: 0.5rem;
+  right: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.3rem;
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.qt-saved-count {
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+  margin-bottom: 1rem;
+}
+@media (max-width: 42rem) {
+  .qt-organizer-intro {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .qt-profile-spotlight {
+    grid-column: 1/-1;
+    width: 100%;
+    aspect-ratio: 3;
+  }
+}

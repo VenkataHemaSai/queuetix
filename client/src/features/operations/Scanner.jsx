@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import {
+  Camera,
+  CircleCheck,
+  CircleX,
+  ScanLine,
+  ShieldAlert,
+  TicketCheck,
+} from "lucide-react";
+import { Button, Field } from "../../design/components.jsx";
 import { Empty, Failure, Loading } from "../../ui.jsx";
 import { useSession } from "../auth/session.jsx";
 import { formatDate } from "../events/presentation.js";
 import { OperationsAccess } from "./access.jsx";
+import { ManagementPage } from "./ManagementViews.jsx";
 import "./operations.css";
 
 function stopTracks(stream) {
@@ -17,7 +27,7 @@ function cameraMessage(error) {
   return "The camera could not start. Try again or enter the ticket code below.";
 }
 
-function EventScanner({ event }) {
+function EventScanner({ event, refreshAssignments }) {
   const { user, request } = useSession();
   const [code, setCode] = useState("");
   const [camera, setCamera] = useState("off");
@@ -60,7 +70,6 @@ function EventScanner({ event }) {
     setBusy(true);
     setResult(null);
     setFault(null);
-    setCode("");
     try {
       const response = await request("/tickets/validate", {
         method: "POST",
@@ -68,16 +77,25 @@ function EventScanner({ event }) {
         signal: controller.signal,
       });
       if (!controller.signal.aborted) {
+        setCode("");
         setResult(response);
         void history.refetch();
       }
     } catch (failure) {
       if (!controller.signal.aborted) {
         if (failure.code === "ALREADY_USED") {
+          setCode("");
           setResult({ ...failure.fields, status: "used" });
           void history.refetch();
         } else if (failure.code === "INVALID_TICKET") {
+          setCode("");
           setResult({ status: "invalid" });
+        } else if (
+          failure.code === "EVENT_ACCESS_REQUIRED" ||
+          failure.status === 403
+        ) {
+          setCode("");
+          setResult({ status: "unauthorized" });
         } else {
           setFault(failure);
         }
@@ -132,72 +150,98 @@ function EventScanner({ event }) {
   }
 
   return (
-    <div className="ops-sections">
-      <section className="booking-card" aria-labelledby="scan-heading">
+    <div className="ops-scanner-grid">
+      <section className="ops-panel" aria-labelledby="scan-heading">
         <h2 id="scan-heading">Validate a ticket</h2>
-        <p>
+        <p className="support">
           {event.title} · {event.venue}
         </p>
-        <video
-          aria-label="Camera preview"
-          className="scanner-preview"
-          ref={preview}
-          autoPlay
-          playsInline
-          muted
-          hidden={camera === "off"}
-        />
+        <div className="ops-camera" data-camera={camera}>
+          <video
+            aria-label="Camera preview"
+            ref={preview}
+            autoPlay
+            playsInline
+            muted
+            hidden={camera === "off"}
+          />
+          {camera === "off" && (
+            <div className="ops-camera-placeholder">
+              <ScanLine size={38} aria-hidden="true" />
+              <p>Camera is off</p>
+            </div>
+          )}
+          {camera !== "starting" && (
+            <span className="ops-camera-target" aria-hidden="true" />
+          )}
+          {camera === "starting" && (
+            <p className="ops-camera-placeholder" role="status">
+              Opening camera…
+            </p>
+          )}
+        </div>
+        <p className="support">
+          Center the ticket QR code in the frame. Check the selected event
+          before scanning.
+        </p>
+        {camera === "on" && (
+          <p role="status" className="ops-camera-live">
+            Camera active
+          </p>
+        )}
         {camera === "off" ? (
-          <button type="button" disabled={busy} onClick={start}>
+          <Button disabled={busy} onClick={start}>
+            <Camera size={17} aria-hidden="true" />
             Start camera
-          </button>
+          </Button>
         ) : (
-          <div className="actions">
-            <button
-              type="button"
-              className="secondary-action"
-              onClick={() => {
-                releaseCamera();
-                setCamera("off");
-              }}
-            >
-              Stop camera
-            </button>
-            {camera === "starting" && <p role="status">Opening camera…</p>}
-          </div>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              releaseCamera();
+              setCamera("off");
+            }}
+          >
+            Stop camera
+          </Button>
         )}
         {cameraError && <Failure error={cameraError} />}
-        <form
-          className="scanner-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (code.trim()) void validate(code.trim());
-          }}
-        >
-          <label>
-            Ticket code{" "}
-            <input
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={200}
-              value={code}
-              onChange={(event) => setCode(event.target.value)}
-            />
-          </label>
-          <button
-            type="submit"
-            className="secondary-action"
-            disabled={busy || !code.trim()}
-          >
-            Validate code
-          </button>
-        </form>
         {busy && <Loading>Validating ticket…</Loading>}
         {fault && <Failure error={fault} />}
         {result && <ScanResult result={result} zone={event.timeZone} />}
+        {result?.status === "unauthorized" && (
+          <Button variant="secondary" onClick={refreshAssignments}>
+            Refresh event assignments
+          </Button>
+        )}
+        <form
+          className="ops-form ops-manual-code"
+          onSubmit={(submit) => {
+            submit.preventDefault();
+            if (code.trim()) void validate(code.trim());
+          }}
+        >
+          <Field
+            label="Ticket code"
+            hint="Paste the signed ticket code if you cannot scan the QR."
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={200}
+            value={code}
+            disabled={busy}
+            onChange={(event) => setCode(event.target.value)}
+          />
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={busy || !code.trim()}
+          >
+            Validate code
+          </Button>
+        </form>
       </section>
       <section
-        className="booking-card scanner-history"
+        className="ops-panel scanner-history"
         aria-labelledby="history-heading"
       >
         <h2 id="history-heading">Recent check-ins</h2>
@@ -205,7 +249,7 @@ function EventScanner({ event }) {
         {history.isError && (
           <Failure error={history.error} retry={() => history.refetch()} />
         )}
-        {history.data &&
+        {history.isSuccess &&
           (history.data.scans.length ? (
             <ul className="booking-lines">
               {history.data.scans.map((scan) => (
@@ -231,17 +275,38 @@ function EventScanner({ event }) {
 }
 
 function ScanResult({ result, zone }) {
-  const labels = { valid: "Valid", used: "Already used", invalid: "Invalid" };
-  const marks = { valid: "✓", used: "!", invalid: "×" };
+  const messages = {
+    valid: ["Valid", "Ticket redeemed.", CircleCheck, "success"],
+    used: [
+      "Already used",
+      "This ticket was redeemed earlier.",
+      TicketCheck,
+      "warning",
+    ],
+    invalid: [
+      "Invalid",
+      "Check that the code is intact and the ticket is for the selected event.",
+      CircleX,
+      "error",
+    ],
+    unauthorized: [
+      "Event access required",
+      "Your staff account cannot scan tickets for this event. Ask an administrator to check your assignment.",
+      ShieldAlert,
+      "error",
+    ],
+  };
+  const [label, guidance, Icon, tone] = messages[result.status];
   return (
     <div
-      className={"notice" + (result.status === "valid" ? "" : " notice-error")}
+      className={"ops-scan-result qt-notice qt-notice-" + tone}
       role="status"
     >
       <p>
-        <span aria-hidden="true">{marks[result.status]} </span>
-        <strong>{labels[result.status]}</strong>
+        <Icon size={21} aria-hidden="true" />
+        <strong>{label}</strong>
       </p>
+      <p>{guidance}</p>
       {result.seat && (
         <p>
           {result.event.title} · Seat {result.seat.label}
@@ -254,9 +319,6 @@ function ScanResult({ result, zone }) {
             {formatDate(result.scannedAt, zone)}
           </time>
         </p>
-      )}
-      {result.status === "invalid" && (
-        <p>Check that the ticket is for the selected event.</p>
       )}
     </div>
   );
@@ -272,9 +334,18 @@ function ScannerPage() {
   const events = query.data?.events ?? [];
   const event = events.find(({ id }) => id === selected) ?? events[0];
   return (
-    <main id="main-content" className="shell product-page ops-page">
-      <h1>Staff scanner</h1>
-      <p className="support">Signed in as {user.name}</p>
+    <ManagementPage
+      className="ops-staff"
+      title="Staff scanner"
+      description="Redeem tickets for your assigned events."
+    >
+      <details className="ops-staff-account">
+        <summary>Staff account ID</summary>
+        <p className="support">
+          Share this ID with an administrator who manages event assignments.
+        </p>
+        <code>{user.id}</code>
+      </details>
       {query.isPending && <Loading>Loading assigned events…</Loading>}
       {query.isError && (
         <Failure error={query.error} retry={() => query.refetch()} />
@@ -286,23 +357,27 @@ function ScannerPage() {
       )}
       {event && (
         <>
-          <label className="scanner-event">
-            Select event
-            <select
-              value={event.id}
-              onChange={(event) => setSelected(event.target.value)}
-            >
-              {events.map(({ id, title }) => (
-                <option key={id} value={id}>
-                  {title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <EventScanner key={event.id} event={event} />
+          <Field
+            as="select"
+            className="scanner-event"
+            label="Select event"
+            value={event.id}
+            onChange={(event) => setSelected(event.target.value)}
+          >
+            {events.map(({ id, title }) => (
+              <option key={id} value={id}>
+                {title}
+              </option>
+            ))}
+          </Field>
+          <EventScanner
+            key={event.id}
+            event={event}
+            refreshAssignments={() => query.refetch()}
+          />
         </>
       )}
-    </main>
+    </ManagementPage>
   );
 }
 

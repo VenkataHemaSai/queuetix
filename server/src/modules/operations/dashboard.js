@@ -5,9 +5,12 @@ import { eventId, pageInput } from "../events/event.validation.js";
 import { publishedStatuses } from "../events/event.model.js";
 import { fail, missingEvent } from "../booking/rules.js";
 import { seatInventoryIssue } from "../booking/integrity.js";
+import { publicPhoto } from "../events/event.service.js";
+import { eventCategory } from "../../../../shared/event-categories.js";
 
 const minute = 60_000;
-const eventSelector = "title status startsAt timeZone totalSeats";
+const eventSelector =
+  "title status startsAt timeZone totalSeats venue city saleStartsAt featured cover type category isDemo";
 const scope = (user) => ({
   isSimulation: false,
   status: { $in: publishedStatuses },
@@ -20,6 +23,16 @@ const view = ({ _id, title, startsAt, timeZone, status }) => ({
   timeZone,
   status,
 });
+const preview = (event) => ({
+  ...view(event),
+  venue: event.venue,
+  city: event.city ?? "",
+  saleStartsAt: event.saleStartsAt,
+  featured: event.featured === true,
+  isDemo: event.isDemo === true,
+  category: eventCategory(event),
+  cover: publicPhoto(event.cover),
+});
 function requireOperations(req, _res, next) {
   if (req.user.isGuest || !["organizer", "admin"].includes(req.user.role))
     throw fail(
@@ -31,7 +44,7 @@ function requireOperations(req, _res, next) {
 }
 
 export function dashboardRoutes({ models, booking, queue, clock, session }) {
-  const { Event, QueueEntry, Pass, Hold } = models;
+  const { Event, QueueEntry, Pass, Hold, Order } = models;
   const router = Router();
   const access = [session, requireOperations];
   const cache = new Map();
@@ -64,46 +77,68 @@ export function dashboardRoutes({ models, booking, queue, clock, session }) {
     const minuteStart = Math.floor(+now / minute) * minute;
     const firstBucket = minuteStart - 9 * minute;
     const active = { eventId, status: "active", expiresAt: { $gt: now } };
-    const [queueLength, activeAdmissions, activeHolds, stock, admissions] =
-      await Promise.all([
-        QueueEntry.countDocuments({
-          eventId,
-          status: { $in: ["lobby", "waiting"] },
-        }),
-        Pass.countDocuments(active),
-        Hold.countDocuments(active),
-        queue.inventory(event, null, now).catch((error) => {
-          if (
-            error.code === "QUEUE_INTEGRITY" &&
-            error.issue === seatInventoryIssue
-          )
-            return null;
+    const [
+      queueLength,
+      activeAdmissions,
+      activeHolds,
+      stock,
+      admissions,
+      orders,
+    ] = await Promise.all([
+      QueueEntry.countDocuments({
+        eventId,
+        status: { $in: ["lobby", "waiting"] },
+      }),
+      Pass.countDocuments(active),
+      Hold.countDocuments(active),
+      queue.inventory(event, null, now).catch((error) => {
+        if (
+          error.code === "QUEUE_INTEGRITY" &&
+          error.issue === seatInventoryIssue
+        )
+          return null;
+        throw error;
+      }),
+      Pass.aggregate([
+        {
+          $match: {
+            eventId,
+            issuedAt: { $gte: new Date(firstBucket), $lte: now },
+          },
+        },
+        {
+          $group: {
+            _id: { $dateTrunc: { date: "$issuedAt", unit: "minute" } },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+      Order.aggregate([
+        { $match: { eventId } },
+        { $group: { _id: "$status", count: { $sum: 1 } } },
+      ])
+        .option({ maxTimeMS: 2000 })
+        .catch((error) => {
+          if (error.code === 50) return null;
           throw error;
         }),
-        Pass.aggregate([
-          {
-            $match: {
-              eventId,
-              issuedAt: { $gte: new Date(firstBucket), $lte: now },
-            },
-          },
-          {
-            $group: {
-              _id: { $dateTrunc: { date: "$issuedAt", unit: "minute" } },
-              count: { $sum: 1 },
-            },
-          },
-        ]),
-      ]);
+    ]);
     return {
-      event: view(event),
+      event: { ...preview(event), totalSeats: event.totalSeats },
       metrics: {
         queueLength,
         activeAdmissions,
         activeHolds,
         availableSeats: stock?.available ?? null,
+        heldSeats: stock?.held ?? null,
         reclaimableSeats: stock?.reclaimable ?? null,
         soldSeats: stock?.sold ?? null,
+      },
+      bookingOutcomes: orders && {
+        pending: 0,
+        paid: 0,
+        failed: 0,
+        ...Object.fromEntries(orders.map(({ _id, count }) => [_id, count])),
       },
       admissions: Array.from({ length: 10 }, (_, index) => {
         const start = firstBucket + index * minute;
@@ -125,7 +160,7 @@ export function dashboardRoutes({ models, booking, queue, clock, session }) {
       .limit(limit + 1)
       .lean();
     res.json({
-      events: events.slice(0, limit).map(view),
+      events: events.slice(0, limit).map(preview),
       page,
       hasNext: events.length > limit,
     });
