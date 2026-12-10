@@ -28,6 +28,8 @@ export function featureRoutes(
     simulations,
     images,
     imageProvider,
+    redis,
+    layoutCache,
   },
   clock,
 ) {
@@ -89,9 +91,14 @@ export function featureRoutes(
     verifyGoogle,
   });
   const session = requireSession(auth);
-  router.use(authRoutes(auth, session));
+  router.use(authRoutes(auth, session, redis));
   router.use(simulationRoutes(simulations, auth));
-  const events = createEventService({ ...models, connection, clock });
+  const events = createEventService({
+    ...models,
+    connection,
+    clock,
+    layoutCache,
+  });
   router.use(contentRoutes(models, events, session));
   router.use(
     imageRoutes(
@@ -104,6 +111,7 @@ export function featureRoutes(
         }),
       session,
       clock,
+      redis,
     ),
   );
   router.use(eventRoutes(events, session));
@@ -117,15 +125,25 @@ export function featureRoutes(
         clock,
         models,
         Boolean(gateway),
+        redis,
       ),
     );
     router.use(
-      scannerRoutes({ models, clock, session, qrHmacSecret: env.qrHmacSecret }),
+      scannerRoutes({
+        models,
+        clock,
+        session,
+        qrHmacSecret: env.qrHmacSecret,
+        redis,
+      }),
     );
   }
-  if (gateway) router.use(razorpayRoutes(gateway, booking, session, clock));
-  if (booking && queue) router.use(queueRoutes(queue, booking, session));
+  if (gateway)
+    router.use(razorpayRoutes(gateway, booking, session, clock, redis));
+  if (booking && queue) router.use(queueRoutes(queue, booking, session, redis));
   if (booking && queue)
-    router.use(dashboardRoutes({ models, booking, queue, clock, session }));
+    router.use(
+      dashboardRoutes({ models, booking, queue, clock, session, redis }),
+    );
   return router;
 }

@@ -278,13 +278,20 @@ export function createEventImages({
         };
       });
     },
-    async cleanup() {
+    async cleanup({ signal, retryFailure = false } = {}) {
       if (!provider) return;
       for (let count = 0; count < 4; count++) {
+        signal?.throwIfAborted();
         const now = clock.now();
+        // A lost upload response becomes retired only after its grace period.
+        await ImageAsset.findOneAndUpdate(
+          { state: "pending", retryAt: { $lte: now } },
+          { $set: { state: "retired" } },
+          { sort: { retryAt: 1, _id: 1 } },
+        );
         const lease = randomUUID();
         const asset = await ImageAsset.findOneAndUpdate(
-          { state: { $in: ["pending", "retired"] }, retryAt: { $lte: now } },
+          { state: "retired", retryAt: { $lte: now } },
           {
             $set: {
               state: "retired",
@@ -292,7 +299,7 @@ export function createEventImages({
               retryAt: new Date(+now + cleanupInterval),
             },
           },
-          { new: true, sort: { retryAt: 1, _id: 1 } },
+          { returnDocument: "after", sort: { retryAt: 1, _id: 1 } },
         ).lean();
         if (!asset) break;
         const claim = { _id: asset._id, lease, state: "retired" };
@@ -313,29 +320,41 @@ export function createEventImages({
           continue;
         try {
           await provider.remove(asset.publicId);
-          await ImageAsset.deleteOne(claim);
         } catch {
-          // Keep the lease deadline as the next retry time.
+          if (!retryFailure) continue;
+          await ImageAsset.updateOne(claim, {
+            $set: { retryAt: new Date(+clock.now() + 1000) },
+          });
+          throw new HttpError(
+            503,
+            "IMAGE_CLEANUP_RETRY",
+            "Image deletion could not be confirmed.",
+          );
         }
+        // A successful destroy followed by a failed delete is safe to replay.
+        await ImageAsset.deleteOne(claim);
       }
     },
   };
 }
 
 export function startImageCleanup(images, report) {
-  let running = false;
+  let running;
   async function run() {
-    if (running) return;
-    running = true;
     try {
       await images.cleanup();
     } catch (error) {
       report(error);
     } finally {
-      running = false;
+      running = undefined;
     }
   }
-  const timer = setInterval(run, cleanupInterval).unref();
-  void run();
-  return () => clearInterval(timer);
+  const timer = setInterval(() => {
+    if (!running) running = run();
+  }, cleanupInterval).unref();
+  running = run();
+  return () => {
+    clearInterval(timer);
+    return running;
+  };
 }

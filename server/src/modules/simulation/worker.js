@@ -37,7 +37,7 @@ async function serve() {
     monitorCommands: true,
     maxPoolSize: 3,
     serverSelectionTimeoutMS: 6000,
-    timeoutMS: 10000,
+    waitQueueTimeoutMS: 10000,
     socketTimeoutMS: 10000,
   });
   client.on("commandStarted", pacer.before);

@@ -22,9 +22,11 @@ export function registerRazorpayWebhook(router, gateway) {
 }
 
 const empty = z.strictObject({});
-export function razorpayRoutes(gateway, booking, session, clock) {
+export function razorpayRoutes(gateway, booking, session, clock, redis) {
   const router = Router();
   const attemptLimit = requestLimit(clock, {
+    redis,
+    name: "razorpay-attempt",
     limit: 20,
     key: (req) => String(req.user._id),
     message:

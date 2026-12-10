@@ -131,6 +131,7 @@ export function createEventService({
   OrganizerProfile,
   connection,
   clock,
+  layoutCache,
 }) {
   const moment = () => clock.now().toISOString();
   const own = (organizerId) => ({ organizerId, isSimulation: false });
@@ -242,16 +243,34 @@ export function createEventService({
       list(own(owner), { updatedAt: -1, _id: -1 }, pagination),
 
     async getPublic(id) {
-      const event = await Event.findOne({ _id: id, ...publicEvents }).lean();
+      const filter = { _id: id, ...publicEvents };
+      const query = Event.findOne(filter);
+      if (layoutCache) query.select("-layout");
+      const event = await query.lean();
       if (!event) throw notFound();
-      const organizer = await OrganizerProfile.findOne({
-        ownerId: event.organizerId,
-      })
-        .select("publicId displayName")
-        .lean();
+      const [organizer, layout] = await Promise.all([
+        OrganizerProfile.findOne({ ownerId: event.organizerId })
+          .select("publicId displayName")
+          .lean(),
+        layoutCache
+          ? layoutCache.read(
+              String(id).toLowerCase() + ":" + (event.revision ?? 0),
+              async () =>
+                (
+                  await Event.findOne({
+                    ...filter,
+                    revision: event.revision ?? { $in: [0, null] },
+                  })
+                    .select("layout")
+                    .lean()
+                )?.layout,
+            )
+          : event.layout,
+      ]);
+      if (!layout) throw notFound();
       return {
         event: {
-          ...detail(event),
+          ...detail({ ...event, layout }),
           organizer: organizer
             ? { id: organizer.publicId, displayName: organizer.displayName }
             : null,
@@ -277,7 +296,7 @@ export function createEventService({
       const updated = await Event.findOneAndUpdate(
         { ...filter, status: "draft", revision },
         { $set: eventData(input), $inc: { revision: 1 } },
-        { new: true, runValidators: true },
+        { returnDocument: "after", runValidators: true },
       ).lean();
       if (updated) return organizerDetail(updated);
       if (!(await Event.exists(filter))) throw notFound();
@@ -292,7 +311,7 @@ export function createEventService({
       const event = await Event.findOneAndUpdate(
         { _id: id, ...own(owner), status: { $in: publishedStatuses } },
         { $set: { ...input, ...metadata(input) } },
-        { new: true, runValidators: true },
+        { returnDocument: "after", runValidators: true },
       ).lean();
       if (!event) throw notFound();
       return organizerDetail(event);
@@ -331,7 +350,7 @@ export function createEventService({
               $set: { status: "scheduled", totalSeats: seats.length },
               $inc: { revision: 1 },
             },
-            { new: true, session, runValidators: true },
+            { returnDocument: "after", session, runValidators: true },
           ).lean();
           if (!published) throw publicationChanged();
           await Seat.insertMany(

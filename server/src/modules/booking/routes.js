@@ -124,6 +124,7 @@ export function bookingRoutes(
   clock,
   models,
   gatewayEnabled,
+  redis,
 ) {
   const router = Router();
   const user = (request) => request.user._id;
@@ -137,6 +138,8 @@ export function bookingRoutes(
     },
   ];
   const holdLimit = requestLimit(clock, {
+    redis,
+    name: "hold",
     limit: 20,
     key: (request) => String(user(request)),
     message: "Too many hold changes. Try again shortly.",

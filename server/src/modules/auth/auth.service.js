@@ -166,7 +166,7 @@ export function createAuthService({
             isGuest: false,
           },
         },
-        { upsert: true, new: true, runValidators: true },
+        { upsert: true, returnDocument: "after", runValidators: true },
       );
       return issue(user);
     } catch (error) {

@@ -13,6 +13,7 @@ const eventFields =
   "status startsAt totalSeats nextNumber admittedUpTo soldOutCleanedAt";
 const maintenanceErrors = new Set([
   "MongoOperationTimeoutError",
+  "MongoWaitQueueTimeoutError",
   "MongoNetworkError",
   "MongoNetworkTimeoutError",
   "MongoServerSelectionError",
@@ -20,6 +21,7 @@ const maintenanceErrors = new Set([
   "DB_DEADLINE_EXCEEDED",
   "TXN_RETRIES_EXHAUSTED",
   "TXN_COMMIT_UNCONFIRMED",
+  "REDIS_UNAVAILABLE",
 ]);
 
 export function createQueueLifecycle({
@@ -341,59 +343,74 @@ export function createQueueLifecycle({
   }
 
   async function expireDisconnected(scopedEventId) {
-    for (const [eventId, users] of presence.timedOut(clock.now())) {
+    for (const [eventId, users] of await presence.timedOut(clock.now())) {
       if (scopedEventId && String(scopedEventId) !== String(eventId)) continue;
       for (let index = 0; index < users.length; index += 64) {
+        const batch = users.slice(index, index + 64);
         const candidates = await QueueEntry.find({
           eventId,
           status: "waiting",
-          userId: { $in: users.slice(index, index + 64) },
+          userId: {
+            $in: presence.distributed ? batch.map(({ user }) => user) : batch,
+          },
         })
           .select("_id userId number")
           .lean();
-        if (!candidates.length) continue;
-        await transaction(async ({ session, now, afterCommit }) => {
-          const event = await Event.findOne({
-            _id: eventId,
-            status: "on_sale",
-            startsAt: { $gt: now },
-          })
-            .select("admittedUpTo")
-            .session(session)
-            .lean();
-          if (!event) return;
-          const stale = candidates.filter(
-            (entry) =>
-              entry.number > event.admittedUpTo &&
-              presence.status(eventId, entry.userId, now) === "timed_out",
-          );
-          if (!stale.length) return;
-          const guard = await Event.updateOne(
-            {
+        if (candidates.length)
+          await transaction(async ({ session, now, afterCommit }) => {
+            const event = await Event.findOne({
               _id: eventId,
               status: "on_sale",
-              admittedUpTo: event.admittedUpTo,
-            },
-            { $inc: { queueRevision: 1 } },
-            { session },
-          );
-          if (!guard.matchedCount) return;
-          const changed = await QueueEntry.updateMany(
-            {
-              _id: { $in: stale.map((entry) => entry._id) },
-              status: "waiting",
-              number: { $gt: event.admittedUpTo },
-            },
-            { $set: { status: "abandoned" } },
-            { session },
-          );
-          if (changed.modifiedCount)
-            afterCommit(() =>
-              publish(eventId, "queue", {
-                updates: stale.map(({ userId }) => ({ userId, type: "queue" })),
-              }),
+              startsAt: { $gt: now },
+            })
+              .select("admittedUpTo")
+              .session(session)
+              .lean();
+            if (!event) return;
+            const statuses = presence.distributed
+              ? await presence.statuses(
+                  eventId,
+                  candidates.map(({ userId }) => userId),
+                )
+              : candidates.map(({ userId }) =>
+                  presence.status(eventId, userId, now),
+                );
+            const stale = candidates.filter(
+              (entry, index) =>
+                entry.number > event.admittedUpTo &&
+                statuses[index] === "timed_out",
             );
-        });
+            if (!stale.length) return;
+            const guard = await Event.updateOne(
+              {
+                _id: eventId,
+                status: "on_sale",
+                admittedUpTo: event.admittedUpTo,
+              },
+              { $inc: { queueRevision: 1 } },
+              { session },
+            );
+            if (!guard.matchedCount) return;
+            const changed = await QueueEntry.updateMany(
+              {
+                _id: { $in: stale.map((entry) => entry._id) },
+                status: "waiting",
+                number: { $gt: event.admittedUpTo },
+              },
+              { $set: { status: "abandoned" } },
+              { session },
+            );
+            if (changed.modifiedCount)
+              afterCommit(() =>
+                publish(eventId, "queue", {
+                  updates: stale.map(({ userId }) => ({
+                    userId,
+                    type: "queue",
+                  })),
+                }),
+              );
+          });
+        if (presence.distributed) await presence.acknowledge(eventId, batch);
       }
     }
   }
@@ -403,15 +420,20 @@ export function createQueueLifecycle({
     presence.reset();
     queue.resetRates();
     await checkSchedule();
-    await sweep();
+    if (presence.distributed) {
+      await booking.sweepExpired();
+      await expireEntries();
+    } else await sweep();
     await sales(false);
     await checkSchedule();
     const now = clock.now();
-    for await (const row of QueueEntry.find({ status: "waiting" })
-      .select("eventId userId")
-      .lean()
-      .cursor())
-      presence.protect(row.eventId, row.userId, now);
+    if (!presence.distributed) {
+      for await (const row of QueueEntry.find({ status: "waiting" })
+        .select("eventId userId")
+        .lean()
+        .cursor())
+        presence.protect(row.eventId, row.userId, now);
+    }
     for await (const event of Event.find({
       status: { $ne: "draft" },
       isSimulation: false,

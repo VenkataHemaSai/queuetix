@@ -50,8 +50,43 @@ const schema = z
     CLOUDINARY_CLOUD_NAME: z.string().optional(),
     CLOUDINARY_API_KEY: z.string().optional(),
     CLOUDINARY_API_SECRET: z.string().optional(),
+    REDIS_URL: z
+      .union([
+        z.literal(""),
+        z.url({ protocol: /^rediss?$/ }).refine((value) => {
+          if (!URL.canParse(value)) return false;
+          const url = new URL(value);
+          return Boolean(url.hostname) && !url.search && !url.hash;
+        }),
+      ])
+      .optional(),
+    REDIS_NAMESPACE: z
+      .union([z.literal(""), z.string().regex(/^[a-z0-9][a-z0-9_-]{1,63}$/)])
+      .optional(),
+    QUEUE_MAINTENANCE: z.enum(["true", "false"]).default("true"),
+    BACKGROUND_JOBS: z.enum(["legacy", "bullmq"]).default("legacy"),
+    WORKER_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+    WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(2),
   })
   .superRefine((config, context) => {
+    if (config.BACKGROUND_JOBS === "bullmq" && !config.REDIS_URL)
+      context.addIssue({
+        code: "custom",
+        path: ["BACKGROUND_JOBS"],
+        message: "BullMQ requires Redis",
+      });
+    if (config.REDIS_URL && !config.REDIS_NAMESPACE)
+      context.addIssue({
+        code: "custom",
+        path: ["REDIS_NAMESPACE"],
+        message: "Redis requires an environment namespace",
+      });
+    if (!config.REDIS_URL && config.QUEUE_MAINTENANCE === "false")
+      context.addIssue({
+        code: "custom",
+        path: ["QUEUE_MAINTENANCE"],
+        message: "API replica mode requires Redis",
+      });
     if (config.PAYMENT_PROVIDER !== "razorpay") return;
     const requirements = {
       RAZORPAY_KEY_ID: /^rzp_test_[a-zA-Z0-9]{1,64}$/,
@@ -100,6 +135,13 @@ export function readEnv(source) {
     paymentProvider: result.data.PAYMENT_PROVIDER,
     enableEventImages,
     cloudinary,
+    maintenance: data.QUEUE_MAINTENANCE === "true",
+    backgroundJobs: data.BACKGROUND_JOBS,
+    workerPort: data.WORKER_PORT,
+    workerConcurrency: data.WORKER_CONCURRENCY,
+    ...(data.REDIS_URL && {
+      redis: { url: data.REDIS_URL, namespace: data.REDIS_NAMESPACE },
+    }),
     ...(result.data.PAYMENT_PROVIDER === "razorpay" && {
       razorpay: {
         keyId: result.data.RAZORPAY_KEY_ID,

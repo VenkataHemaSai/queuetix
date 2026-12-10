@@ -1,0 +1,15 @@
+.git
+.agent-local
+.cache
+**/node_modules
+**/dist
+**/coverage
+**/.env*
+**/*.pem
+**/*.key
+*.log
+docs
+AGENTS.md
+CLAUDE.md
+QueueTix-Consolidated-Build-Brief*.pdf
+QueueTix-Agent-Handoff*.docx

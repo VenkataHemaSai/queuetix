@@ -147,7 +147,7 @@ export function createRazorpay({ models, booking, clock, config, fetchImpl }) {
         ],
       },
       { $set: { gatewayOrderId: order.id, nextCheckAt: next(clock, 10_000) } },
-      { ...atLeast, new: true },
+      { ...atLeast, returnDocument: "after" },
     ).lean();
     if (!result) throw unavailable();
     return result;
@@ -177,7 +177,7 @@ export function createRazorpay({ models, booking, clock, config, fetchImpl }) {
         record = await GatewayOrder.findOneAndUpdate(
           { _id: order._id },
           { $setOnInsert: { receipt, amount, currency } },
-          { ...atLeast, upsert: true, new: true },
+          { ...atLeast, upsert: true, returnDocument: "after" },
         ).lean();
       } catch (error) {
         if (error.code !== 11000) throw error;
@@ -480,7 +480,7 @@ export function createRazorpay({ models, booking, clock, config, fetchImpl }) {
     );
   }
 
-  async function checkOrder(record) {
+  async function checkOrder(record, signal) {
     try {
       if (!record.gatewayOrderId) {
         await reconcileMapping(record);
@@ -491,7 +491,10 @@ export function createRazorpay({ models, booking, clock, config, fetchImpl }) {
       const captured = result.items.filter(
         (entity) => entity.status === "captured",
       );
-      for (const entity of captured) await payment(record, entity, entity.id);
+      for (const entity of captured) {
+        signal?.throwIfAborted();
+        await payment(record, entity, entity.id);
+      }
     } catch (error) {
       if (
         !(error instanceof RazorpayRequestError) &&
@@ -502,24 +505,33 @@ export function createRazorpay({ models, booking, clock, config, fetchImpl }) {
     }
   }
 
-  async function maintain() {
+  async function maintain({
+    reconcileOrders = true,
+    reconcileRefunds = true,
+    signal,
+  } = {}) {
     if (working) return;
     working = true;
     try {
       // Move the due time before I/O, so competing workers or a restart can resume safely.
       const due = { $type: "date", $lte: clock.now() };
-      const intent = await GatewayRefund.findOneAndUpdate(
-        { nextCheckAt: due },
-        { $set: { nextCheckAt: next(clock, 30_000) } },
-        { ...atLeast, sort: { nextCheckAt: 1 }, new: true },
-      ).lean();
-      if (intent) await refund(intent);
-      const record = await GatewayOrder.findOneAndUpdate(
-        { nextCheckAt: due },
-        { $set: { nextCheckAt: next(clock, 60_000) } },
-        { ...atLeast, sort: { nextCheckAt: 1 }, new: true },
-      ).lean();
-      if (record) await checkOrder(record);
+      if (reconcileRefunds) {
+        const intent = await GatewayRefund.findOneAndUpdate(
+          { nextCheckAt: due },
+          { $set: { nextCheckAt: next(clock, 30_000) } },
+          { ...atLeast, sort: { nextCheckAt: 1 }, returnDocument: "after" },
+        ).lean();
+        if (intent) await refund(intent);
+      }
+      if (reconcileOrders) {
+        signal?.throwIfAborted();
+        const record = await GatewayOrder.findOneAndUpdate(
+          { nextCheckAt: due },
+          { $set: { nextCheckAt: next(clock, 60_000) } },
+          { ...atLeast, sort: { nextCheckAt: 1 }, returnDocument: "after" },
+        ).lean();
+        if (record) await checkOrder(record, signal);
+      }
     } finally {
       working = false;
     }
@@ -573,9 +585,19 @@ function checkDuplicate(event, bodyHash) {
     );
 }
 
-export function startRazorpayJobs(gateway, report) {
+export function startRazorpayJobs(gateway, report, options) {
+  let running;
   const timer = setInterval(() => {
-    void gateway.maintain().catch(report);
+    if (!running)
+      running = gateway
+        .maintain(options)
+        .catch(report)
+        .finally(() => {
+          running = undefined;
+        });
   }, 5000).unref();
-  return () => clearInterval(timer);
+  return () => {
+    clearInterval(timer);
+    return running;
+  };
 }

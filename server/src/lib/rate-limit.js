@@ -6,8 +6,21 @@ export const clientIpKey = (request) =>
 
 export function requestLimit(
   clock,
-  { limit, key, message, windowMs = 60_000, maxKeys = 10_000 },
+  { limit, key, message, windowMs = 60_000, maxKeys = 10_000, redis, name },
 ) {
+  if (redis)
+    return async (request, response, next) => {
+      const result = await redis.hit(
+        name,
+        key(request),
+        limit,
+        windowMs,
+        maxKeys,
+      );
+      if (!result.allowed)
+        return reject(response, next, result.remainingMs, message);
+      next();
+    };
   const windows = new Map();
   return (request, response, next) => {
     const now = +clock.now();
@@ -30,6 +43,36 @@ export function requestLimit(
       return reject(response, next, record.endsAt - now, message);
     record.count += 1;
     next();
+  };
+}
+
+export function redisSignInStore(redis, name, limit) {
+  let windowMs;
+  return {
+    localKeys: false,
+    prefix: redis.key("rate:" + name + ":"),
+    init(options) {
+      windowMs = options.windowMs;
+    },
+    async increment(actor) {
+      const result = await redis.hit(name, actor, limit, windowMs);
+      return {
+        totalHits: result.count,
+        resetTime: new Date(Date.now() + result.remainingMs),
+      };
+    },
+    async decrement(actor) {
+      await redis.run((client) =>
+        client.eval(
+          "if tonumber(redis.call('GET', KEYS[1]) or '0') > 1 then return redis.call('DECR', KEYS[1]) end; return 0",
+          1,
+          redis.bucket(name, actor),
+        ),
+      );
+    },
+    async resetKey(actor) {
+      await redis.run((client) => client.del(redis.bucket(name, actor)));
+    },
   };
 }
 

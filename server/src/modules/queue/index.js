@@ -7,8 +7,8 @@ import { createQueueService } from "./service.js";
 import { createQueueLifecycle } from "./lifecycle.js";
 
 export function createQueueRuntime(options) {
-  const hub = createQueueHub();
-  const presence = createPresence();
+  const hub = options.hub ?? createQueueHub();
+  const presence = options.presence ?? createPresence();
   const report = options.report ?? (() => {});
   const context = {
     ...options,

@@ -5,18 +5,21 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
+    "worker": "node src/worker.js",
     "dev": "node --watch src/server.js",
     "test": "node --experimental-vm-modules ../node_modules/jest/bin/jest.js --runInBand",
     "build": "node ../scripts/check-server.mjs"
   },
   "dependencies": {
+    "bullmq": "^6.7.13",
     "cors": "^2.8.5",
     "express": "^5.1.0",
     "express-rate-limit": "^8.1.0",
     "google-auth-library": "^10.5.0",
     "helmet": "^8.1.0",
+    "ioredis": "^6.1.1",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.20.0",
+    "mongoose": "^9.13.4",
     "sharp": "^0.35.5",
     "zod": "^4.1.0"
   },

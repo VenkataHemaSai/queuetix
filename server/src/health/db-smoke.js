@@ -30,9 +30,9 @@ export function dbUnavailable(clock, latencyMs) {
   };
 }
 
-async function ensureCollection(db, name, timeoutMS) {
+async function ensureCollection(db, name, options) {
   try {
-    await db.createCollection(name, { timeoutMS });
+    await db.command({ create: name }, options);
   } catch (error) {
     if (error.code !== 48) throw error;
   }
@@ -48,7 +48,7 @@ export async function runDbSmoke({
   const start = performance.now();
   const deadline = start + 10_000;
   const options = () => ({
-    timeoutMS: Math.min(2000, remainingTime(deadline)),
+    signal: AbortSignal.timeout(Math.min(2000, remainingTime(deadline))),
   });
   const db = connection.db;
   const [smoke, first, second] = ["smoke", "smoke_a", "smoke_b"].map((name) =>
@@ -75,11 +75,7 @@ export async function runDbSmoke({
     txn = false;
     // Create namespaces before the transaction so first boot does not depend on transactional DDL.
     for (const collection of [first, second]) {
-      await ensureCollection(
-        db,
-        collection.collectionName,
-        options().timeoutMS,
-      );
+      await ensureCollection(db, collection.collectionName, options());
       cleanup.add(collection);
     }
     await transaction(
@@ -101,7 +97,7 @@ export async function runDbSmoke({
   } finally {
     const removals = await Promise.allSettled(
       [...cleanup].map(async (collection) =>
-        collection.deleteOne(filter, { timeoutMS: 2000 }),
+        collection.deleteOne(filter, { signal: AbortSignal.timeout(2000) }),
       ),
     );
     for (const removal of removals) {

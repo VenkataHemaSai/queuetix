@@ -57,7 +57,7 @@ export function createCheckout({
       const quota = await Quota.findOneAndUpdate(
         owner,
         { $inc: { revision: 1 } },
-        { session, new: true },
+        { session, returnDocument: "after" },
       ).lean();
       if (!quota) throw holdExpired();
       let order = await Order.findOne({ ...owner, holdId })
@@ -195,7 +195,7 @@ export function createCheckout({
     const closed = await Order.findOneAndUpdate(
       { _id: order._id, ...pending },
       { $set: values },
-      { new: true, session },
+      { returnDocument: "after", session },
     ).lean();
     if (!closed) throw new Error("Order state changed during confirmation.");
     await AuditLog.create(

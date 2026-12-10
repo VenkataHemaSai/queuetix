@@ -15,7 +15,7 @@ const entryView = ({ status, number, rejoinCount }) => ({
   rejoinCount,
 });
 
-export function queueRoutes(queue, booking, session) {
+export function queueRoutes(queue, booking, session, redis) {
   const router = Router();
   const streams = createQueueStreams(queue, booking);
   const attendee = [
@@ -30,6 +30,8 @@ export function queueRoutes(queue, booking, session) {
   const user = (request) => request.user._id;
   const base = "/events/:id/queue";
   const joinLimit = requestLimit(queue.clock, {
+    redis,
+    name: "queue-join",
     limit: 5,
     key: clientIpKey,
     message: "Too many queue joins. Try again shortly.",
@@ -50,8 +52,8 @@ export function queueRoutes(queue, booking, session) {
       ),
     }),
   );
-  router.post(base + "/ping", attendee, (req, res) => {
-    queue.ping(id(req), user(req));
+  router.post(base + "/ping", attendee, async (req, res) => {
+    await queue.ping(id(req), user(req));
     res.json({ ok: true });
   });
   router.get(base + "/me", attendee, async (req, res) =>

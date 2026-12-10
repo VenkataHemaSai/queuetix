@@ -23,12 +23,14 @@ const eventView = ({ _id, title, venue, startsAt, timeZone }) => ({
   timeZone,
 });
 
-export function scannerRoutes({ models, clock, session, qrHmacSecret }) {
+export function scannerRoutes({ models, clock, session, qrHmacSecret, redis }) {
   const { Event, User, Seat, Order, Ticket } = models;
   const router = Router();
   const staff = [session, requireRole("staff")];
   const admin = [session, requireRole("admin")];
   const scanLimit = requestLimit(clock, {
+    redis,
+    name: "staff-scan",
     limit: 90,
     key: (req) => String(req.user._id),
     message: "Too many scan requests. Try again shortly.",
@@ -178,7 +180,11 @@ export function scannerRoutes({ models, clock, session, qrHmacSecret }) {
           scannedBy: req.user._id,
         },
       },
-      { new: true, projection: "scannedAt", writeConcern: { w: "majority" } },
+      {
+        returnDocument: "after",
+        projection: "scannedAt",
+        writeConcern: { w: "majority" },
+      },
     ).lean();
     if (redeemed)
       return res.json({

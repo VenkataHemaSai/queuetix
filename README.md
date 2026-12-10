@@ -1,74 +1,77 @@
 # QueueTix
 
-QueueTix manages high-demand reserved-seat sales. Attendees enter a waiting room, receive a time-limited admission pass, choose seats and pay. Organizers publish cinema, bus and concert layouts and monitor their own sales. Assigned staff scan signed QR tickets at the door.
+[Live application](https://queuetix.vercel.app/) · [Load-test report](docs/load-test-report.md) · [Architecture](docs/architecture.md)
 
-A service-level simulation of **5,000 users** and a separate **500-user HTTP and SSE run** passed locally. The HTTP run reached 100 open streams. The public deployment predates M6. [Live demo](https://queuetix.vercel.app/) · [Local M5 demo video](docs/evidence/admin-demo.mp4)
+QueueTix is a reserved-seat ticketing application for high-demand sales. When many attendees want the same seat, the waiting room controls who can enter the sale, MongoDB decides who owns the seat, and payment confirmation determines when a ticket can be issued.
 
-![Committed admissions during the 5,000-user local service simulation, grouped by elapsed minute](docs/evidence/admissions.svg)
+## From waiting room to entry
 
-## How a sale works
+1. **Join the sale.** At opening, a seeded shuffle orders the frozen lobby. Later arrivals join at the tail. The controller admits connected attendees in number order within the pass and inventory limits. Authenticated server-sent events (SSE) deliver updates. Reconnecting clients read their persisted position and deadlines.
+2. **Reserve seats.** Attendees choose from cinema, bus or concert layouts. A MongoDB transaction checks the admission pass, quota and seat ownership. Holds default to five minutes. Replacing a hold preserves its deadline.
+3. **Pay and collect tickets.** Mock checkout and Razorpay Test Mode share the settlement rules. The Razorpay path verifies capture, order, amount and currency. A successful transaction sells the owned seats and issues one signed QR ticket per seat. Attendees can download a PDF from their wallet.
+4. **Run the event.** Organizers publish events with seating, pricing and photography. Operations reports queue length, active admissions, inventory and integrity. Assigned staff redeem each signed ticket atomically. Admins can run a separately isolated simulation.
 
-At opening, the server freezes the lobby and orders its members by a seeded hash. Later arrivals join at the tail. The controller admits connected attendees in number order within the event's pass and stock limits. Reconnecting attendees recover their persisted position and deadlines.
+## Architecture
 
-Claims, quota changes and payment settlement use MongoDB transactions. A hold has a five-minute default. Only its owner can replace or release it. Successful settlement converts the recorded seats and issues one signed ticket per seat. Mock checkout and Razorpay Test Mode use the same booking rules. Razorpay fulfilment requires a verified captured payment for the expected order, amount and currency. Staff redemption checks the ticket's signature and event assignment, then atomically records first use.
+The live application uses React, Vite and Tailwind on Vercel, one Express service on Render and a MongoDB replica set on Atlas through Mongoose. Google sign-in, Cloudinary event photography and Razorpay Test Mode integrate at the application boundary. The free hosted configuration uses process-local coordination and legacy maintenance jobs.
+
+The local Docker deployment exercises a second topology with the same API codebase:
 
 ```mermaid
 flowchart LR
-  UI["React / Vite on Vercel"] -->|HTTPS and authenticated SSE| API["Express on Render"]
-  API --> Queue["Queue and admission"]
-  API --> Book["Holds, payments and tickets"]
-  API --> Ops["Operations and scanner"]
-  Queue --> DB[("MongoDB replica set / Atlas")]
-  Book --> DB
-  Ops --> DB
-  Book <-->|Test Mode| RP["Razorpay"]
-  Ops -->|Admin controls| Worker["Demo worker in the same Node service"]
-  Worker -->|Rate-limited simulation collections| DB
+  Browser --> UI["React static frontend"]
+  Browser --> Proxy["Nginx API proxy"]
+  Proxy --> A["API · maintenance owner"]
+  Proxy --> B["API · replica"]
+  A & B --> DB[("MongoDB replica set")]
+  A & B <--> R[("Redis primary")]
+  R <--> W["BullMQ worker"]
+  W --> DB
 ```
 
-The Operations dashboard shows queue length, active passes and holds, inventory, admissions over time and a server-side integrity check. Admins can run an isolated demo. [Architecture and recovery](docs/architecture.md)
+Redis shares rate limits, short-lived attendee presence, immutable layout cache entries and Pub/Sub notices. MongoDB stores queue numbers, holds, orders and ticket ownership. One designated API advances the queue. After an unclean shutdown, an operator confirms the old owner has stopped before releasing its lock.
 
-M6 adds searchable event discovery, favourites, organizer profiles, a guided event builder and cover and gallery management. The booking experience includes responsive seat maps, a ticket wallet and authenticated PDF downloads. Admin, Operations and scanner routes share the management workspace.
+The optional BullMQ worker reconciles due Razorpay Test Mode orders and cleans up retired image assets. Jobs use bounded retries and at-least-once delivery. Workers recheck durable MongoDB state and asset ownership on replay. Refund reconciliation stays on the maintenance API. [Redis coordination](docs/distributed-runtime.md) · [Worker recovery and container topology](docs/background-processing.md)
 
-## Measured local proof
+## Measured local results
 
-The service-level simulation of **5,000 users** sold 500 seats to 250 buyers in 235.61 seconds. All 1,125 seat conflicts triggered a fresh selection attempt. The database held 500 distinct ticketed seats, and the integrity verifier passed.
+| Workload                                        | Observed result                                                                                                                                                                                                      |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 200 concurrent requests for one seat            | One successful hold and 199 seat conflicts.                                                                                                                                                                          |
+| 5,000 service-level users                       | 250 buyers, 500 sold seats and 500 tickets in 235.61 seconds. The service recorded 1,125 conflicts in 1,375 hold attempts. All five service fixtures passed inventory integrity with zero queue-ordering violations. |
+| 500 authenticated HTTP users on one loopback IP | 100 simultaneous SSE streams. Five joins succeeded, 495 received the expected HTTP 429, and a disconnected stream recovered its stored queue number.                                                                 |
 
-A separate **500-user HTTP and SSE run** reached **100 concurrently open streams**. Five joins succeeded through the single loopback IP and 495 received the configured rate limit. A disconnected stream recovered its stored queue number. Hosted demo capacity remains unmeasured. [Measurements, terminal states, environment and reproduction commands](docs/load-test-report.md)
+The service simulation calls the domain services directly. The HTTP workload exercises the network stack and rate limits. Hosted throughput and capacity remain unmeasured. [Raw evidence and reproduction commands](docs/load-test-report.md)
 
-| Invariant                                                    | Local result                                             |
-| ------------------------------------------------------------ | -------------------------------------------------------- |
-| Every paid seat belongs to one order and has one ticket      | PASS across all five service fixtures                    |
-| An oversubscribed seat can be held by one attendee           | PASS, one winner and 199 conflicts in T-HOLD-5           |
-| Seeded queue order and active-pass cap hold under contention | PASS, zero order violations and a peak of ten passes     |
-| Reconnecting clients recover authoritative state             | PASS, an HTTP stream restored its persisted queue number |
+![Local admin simulator showing a completed synthetic sale](docs/evidence/admin-demo.png)
 
-| Mode           | How to run                                                                           | What it exercises                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| Local service  | `node scripts/simulate.js --mode service --users 5000 --seats 500 --concurrency 200` | Real queue, holds, mock payments, expiry and verification on a disposable replica set with a virtual clock    |
-| Local HTTP/SSE | `node scripts/simulate.js --mode http`                                               | Authenticated HTTP, per-IP rate limiting, open streams, reconnect, booking and checkout over loopback         |
-| Admin demo     | Open **Operations → Demo simulation** at `/operations/events`                        | A private fixture with 1–300 bots, 1–2,000 seats, a durable lock, measured progress, cancellation and cleanup |
+## Run locally
 
-## Local setup and demo
+Use Node 22.12+ and npm. Configure the workspace environment files below, then run from the repository root:
 
-1. Use Node 22.12+ and npm. Run `npm ci` at the repository root.
-2. For the interactive application, create local workspace environment files from [server/.env.example](server/.env.example) and [client/.env.example](client/.env.example) if absent. Set `MONGODB_URI` to a replica set you control and `CLIENT_ORIGIN` to the frontend origin. Generate separate random values of at least 32 characters for `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET` and `QR_HMAC_SECRET`. Keep private values on the server.
-3. Set `VITE_API_URL` to the API origin. Google login uses matching server and Vite Google client IDs. Demo attendee login works without Google credentials. Leave `PAYMENT_PROVIDER=mock` for local checkout.
-4. Run `npm run dev`. Open `http://localhost:5173` to browse published events or `/smoke` to inspect diagnostic results. An organizer can publish a fresh event and set its lobby and sale times. Join as an attendee, wait for admission, hold seats, pay and open **My tickets**.
-5. For the local admin simulator, use a disposable single-member replica set on `127.0.0.1` with an explicit `replicaSet` URI parameter and a fresh database named `qt_proof_` followed by lowercase letters or digits. Sign in with an existing non-guest admin in that disposable database, open **Operations**, enter counts and choose **Run demo simulation**. Inspect the timeline, integrity and cleanup status. Admin and staff provisioning are trusted operator actions. The CLI proof commands provision their own databases automatically.
+```sh
+npm ci
+npm run dev
+```
 
-![Local admin simulation results with real fixture data](docs/evidence/admin-demo.png)
+Copy [server/.env.example](server/.env.example) and [client/.env.example](client/.env.example) to the corresponding workspace's `.env`. Set `MONGODB_URI` to a disposable replica set, `CLIENT_ORIGIN=http://localhost:5173` and `VITE_API_URL=http://localhost:3000`. Generate three independent random server values of at least 32 characters for `JWT_SECRET`, `QR_HMAC_SECRET` and `PAYMENT_WEBHOOK_SECRET`. Demo attendee login and mock checkout work without provider credentials. Open [the frontend](http://localhost:5173) or [the smoke checks](http://localhost:5173/smoke).
+
+### Docker Compose
+
+Copy `.env.compose.example` to `.env.compose` and supply the three random values described above. The following commands build the frontend, proxy, two API replicas, worker, Redis and a single-member MongoDB replica set:
+
+```sh
+docker compose --env-file .env.compose config --quiet
+docker compose --env-file .env.compose up --build -d --wait
+docker compose --env-file .env.compose ps -a
+```
+
+Open [the container frontend](http://localhost:8080) or [API readiness](http://localhost:3000/health/ready). The local defaults use mock payments and disable external image storage. Stop with `docker compose --env-file .env.compose down`. The named volumes retain local data.
 
 ## Verification and deployment
 
-Run `npm test`, `npm run lint`, `npm run format:check`, `npm run build` and `npm audit --omit=dev` from the root. Tests and local simulations create their own disposable MongoDB replica sets. First-time setup requires the pinned MongoDB binary. Simulations use mock payments regardless of the main application's provider.
+The release passed **160 server tests and 78 client tests**. In Docker, seven services reported healthy and the MongoDB initializer exited successfully. Chrome completed a mock purchase and displayed the ticket QR. Two API containers shared admission and rate limits, and a recovered BullMQ job retried a failed synthetic deletion. [Container verification results](docs/background-processing.md#container-verification)
 
-Render builds from the repository root with `npm ci --omit=dev --workspace=server && npm run build --workspace=server` and starts with `npm run start --workspace=server`. Vercel uses the `client` root, workspace sources outside the root enabled, `npm ci --include=dev --workspace=@queuetix/client`, `npm run build --workspace=@queuetix/client` and the `dist` output. Set Render's `CLIENT_ORIGIN` to the stable Vercel origin and Vercel's `VITE_API_URL` to the Render origin. Check `/health/ready`, the cached Atlas transaction probe at `/health/db` and the browser at `/smoke`.
+Run `npm test`, `npm run lint`, `npm run format:check`, `npm run build` and `npm audit --omit=dev`. Server tests create disposable MongoDB replica sets. For full distributed coverage, provide a dedicated local Redis instance in `QUEUETIX_TEST_REDIS_URL`. [Integration test setup](docs/background-processing.md)
 
-Hosted M6 verification is pending. Earlier Test Mode checkout and purchasing were owner-confirmed. The benchmark report covers local workloads. Actual webhook delivery, end-to-end refund reconciliation, physical camera and screen-reader checks remain open. [M6 deployment and hosted checks](docs/deployment.md)
-
-The free deployment can sleep between requests. MongoDB retains the sale and run records while in-process presence and SSE subscribers are rebuilt on wake. Scaling to multiple backend instances would require shared presence and SSE fan-out (for example, Redis), plus coordinated admission jobs and a shared command budget. Hosted throughput requires measurement on the deployed stack.
-
-### Event images and discovery
-
-Events work with image uploads disabled. Set `ENABLE_EVENT_IMAGES=true` and the three `CLOUDINARY_*` values on the server to enable upload and cleanup. Use public-ready images with descriptive alt text. Discovery preserves existing event records and uses the saved layout to derive missing category and price information. [Server variable example](server/.env.example)
+The existing Vercel and Render deployment can keep Redis disabled and `BACKGROUND_JOBS=legacy`. Free services can sleep. Hosted multi-instance routing, worker capacity, webhook delivery, end-to-end refund reconciliation, physical scanning and dedicated screen-reader testing require separate verification. [Deployment settings, checks and rollback](docs/deployment.md)

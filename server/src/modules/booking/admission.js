@@ -27,7 +27,12 @@ export function createAdmission({ Event, Pass, Quota, clock, transaction }) {
     const quota = await Quota.findOneAndUpdate(
       owner,
       { $setOnInsert: { held: 0, bought: 0 }, $inc: { revision: 1 } },
-      { session, upsert: true, new: true, setDefaultsOnInsert: false },
+      {
+        session,
+        upsert: true,
+        returnDocument: "after",
+        setDefaultsOnInsert: false,
+      },
     ).lean();
     if (quota.bought) throw alreadyBooked();
     const current = await Pass.findOne({ ...owner, status: "active" })

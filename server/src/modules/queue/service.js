@@ -27,6 +27,15 @@ export function createQueueService({
 }) {
   const admissionTimes = new Map();
   const joining = new Map();
+  async function joined(eventId, userId, now) {
+    try {
+      await presence.touch(eventId, userId, now);
+    } catch (error) {
+      if (error.code !== "REDIS_UNAVAILABLE") throw error;
+      // The durable join already committed. The next authenticated ping restores presence.
+    }
+    await publish(eventId, "queue", { userId });
+  }
   const findEvent = async (id, session = null) => {
     const event = await Event.findOne({
       _id: id,
@@ -142,10 +151,7 @@ export function createQueueService({
         ],
         { session },
       );
-      afterCommit(() => {
-        presence.touch(eventId, userId, now);
-        publish(eventId, "queue", { userId });
-      });
+      afterCommit(() => joined(eventId, userId, now));
       return created.toObject();
     });
   }
@@ -208,13 +214,10 @@ export function createQueueService({
           $inc: { rejoinCount: 1 },
           $unset: { passId: 1 },
         },
-        { new: true, session },
+        { returnDocument: "after", session },
       ).lean();
       if (!updated) throw queueIntegrity();
-      afterCommit(() => {
-        presence.touch(eventId, userId, now);
-        publish(eventId, "queue", { userId });
-      });
+      afterCommit(() => joined(eventId, userId, now));
       return updated;
     });
   }
@@ -253,8 +256,13 @@ export function createQueueService({
     });
   }
 
-  const ping = (eventId, userId) =>
-    presence.touch(eventId, userId, clock.now());
+  async function ping(eventId, userId) {
+    if (presence.distributed) {
+      if (await presence.refresh(eventId, userId)) return;
+      await findEvent(eventId);
+    }
+    return presence.touch(eventId, userId, clock.now());
+  }
 
   function recordAdmissions(eventId, now, count) {
     const key = String(eventId);
@@ -298,13 +306,20 @@ export function createQueueService({
       const updates = [];
       let admitted = 0;
       let through = event.admittedUpTo;
-      for (const entry of entries) {
+      const connections = presence.distributed
+        ? await presence.statuses(
+            eventId,
+            entries.map(({ userId }) => userId),
+          )
+        : null;
+      for (const [index, entry] of entries.entries()) {
         if (admitted >= slots) break;
         if (entry.status !== "waiting") {
           through = entry.number;
           continue;
         }
-        const connection = presence.status(eventId, entry.userId, now);
+        const connection =
+          connections?.[index] ?? presence.status(eventId, entry.userId, now);
         if (connection === "protected") break;
         const filter = {
           _id: entry._id,
@@ -345,8 +360,8 @@ export function createQueueService({
       );
       if (!updated.modifiedCount) throw queueIntegrity();
       afterCommit(() => {
-        recordAdmissions(eventId, now, admitted);
-        publish(eventId, "queue", { updates });
+        if (!presence.distributed) recordAdmissions(eventId, now, admitted);
+        return publish(eventId, "queue", { updates });
       });
     });
   }
@@ -358,9 +373,14 @@ export function createQueueService({
       if (error.code !== "QUEUE_INTEGRITY") throw error;
       return null;
     });
-    const recent = (admissionTimes.get(String(eventId)) ?? []).filter(
-      (time) => +now - time < 120_000,
-    );
+    const admissions = presence.distributed
+      ? await Pass.countDocuments({
+          eventId,
+          issuedAt: { $gt: new Date(+now - 120_000), $lte: now },
+        })
+      : (admissionTimes.get(String(eventId)) ?? []).filter(
+          (time) => +now - time < 120_000,
+        ).length;
     return {
       eventStatus: event.status,
       lobbyOpensAt: event.lobbyOpensAt,
@@ -373,11 +393,11 @@ export function createQueueService({
       seatsRemaining: counts?.available ?? null,
       hasActiveHolds: counts ? counts.held > counts.reclaimable : false,
       stock: counts ? counts.available + counts.reclaimable : 0,
-      admissions: recent.length,
+      admissions,
     };
   }
 
-  function view(eventId, userId, individual, shared) {
+  async function view(eventId, userId, individual, shared) {
     const { entry, pass, hold, order } = individual;
     const { admittedUpTo, admissions, stock, ...metrics } = shared;
     const now = new Date(shared.serverTime);
@@ -414,7 +434,7 @@ export function createQueueService({
       rejoinReason: reason,
       rejoinCount: entry?.rejoinCount ?? 0,
       connection:
-        presence.status(eventId, userId, now) === "connected"
+        (await presence.status(eventId, userId, now)) === "connected"
           ? "connected"
           : "reconnecting",
     };
@@ -446,7 +466,7 @@ export function createQueueService({
 
   async function me(eventId, userId) {
     await findEvent(eventId);
-    ping(eventId, userId);
+    await presence.touch(eventId, userId, clock.now());
     const data = await individual(eventId, userId, true);
     return view(eventId, userId, data, await metrics(eventId));
   }

@@ -22,6 +22,8 @@ export function createApp({
   clock = systemClock,
   dbStatus = createDbStatus(),
   features,
+  redis,
+  layoutCache,
 }) {
   const app = express();
   const allowedOrigins = new Set(clientOrigins);
@@ -73,8 +75,19 @@ export function createApp({
     response.status(result.ok ? 200 : 503).json(result);
   });
   app.get("/health/ready", (_request, response) => {
+    if (appReady && redis && redis.snapshot().status !== "ready")
+      return response
+        .status(503)
+        .json({ ok: false, code: "REDIS_UNAVAILABLE" });
     if (appReady) return response.json({ ok: true });
     response.status(503).json({ ok: false, code: "APP_NOT_READY" });
+  });
+  app.get("/health/redis", (_request, response) => {
+    const state = redis?.snapshot() ?? { status: "disabled" };
+    response.status(state.status === "unavailable" ? 503 : 200).json({
+      ...state,
+      ...(layoutCache && { layoutCache: layoutCache.snapshot() }),
+    });
   });
   app.get("/health/sse", (request, response) => {
     if (request.method === "HEAD")
@@ -139,6 +152,7 @@ export function createApp({
         "MongooseServerSelectionError",
         "MongoServerSelectionError",
         "MongoOperationTimeoutError",
+        "MongoWaitQueueTimeoutError",
         "MongoNetworkError",
         "MongoNetworkTimeoutError",
       ].includes(error.name)

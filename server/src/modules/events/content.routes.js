@@ -77,14 +77,14 @@ export function contentRoutes(
         profile = await OrganizerProfile.findOneAndUpdate(
           { ownerId },
           { $set: input },
-          { new: true, upsert: true },
+          { returnDocument: "after", upsert: true },
         ).lean();
       } catch (error) {
         if (error.code !== 11000 || !error.keyPattern?.ownerId) throw error;
         profile = await OrganizerProfile.findOneAndUpdate(
           { ownerId },
           { $set: input },
-          { new: true },
+          { returnDocument: "after" },
         ).lean();
       }
       response.json({ profile: profileView(profile) });
@@ -98,7 +98,7 @@ export function contentRoutes(
       const profile = await OrganizerProfile.findOneAndUpdate(
         { publicId: profileId(request) },
         { $set: validate(profileInput, request.body) },
-        { new: true },
+        { returnDocument: "after" },
       ).lean();
       if (!profile) throw profileMissing();
       response.json({ profile: profileView(profile) });
@@ -114,7 +114,7 @@ export function contentRoutes(
       const event = await Event.findOneAndUpdate(
         { _id: id(request), ...publicEvents },
         { $set: { featured }, $currentDate: { updatedAt: true } },
-        { new: true, timestamps: false },
+        { returnDocument: "after", timestamps: false },
       ).lean();
       if (!event) throw unavailable();
       response.json({ event: summary(event) });

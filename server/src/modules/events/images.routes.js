@@ -59,7 +59,7 @@ async function readImage(request, response) {
   }
 }
 
-export function imageRoutes(images, session, clock) {
+export function imageRoutes(images, session, clock, redis) {
   const router = Router();
   const base = "/manage/events/:id/images";
   let uploading = 0;
@@ -74,6 +74,8 @@ export function imageRoutes(images, session, clock) {
     next();
   }
   const limit = requestLimit(clock, {
+    redis,
+    name: "event-images",
     limit: 20,
     key: (request) => String(request.user._id),
     message: "Too many image changes. Try again shortly.",

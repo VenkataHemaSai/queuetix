@@ -2,6 +2,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { HttpError, validate } from "../../lib/http.js";
+import { redisSignInStore } from "../../lib/rate-limit.js";
 
 const credential = z.strictObject({ credential: z.string().min(1).max(8192) });
 const empty = z.strictObject({});
@@ -26,12 +27,13 @@ export function requireRole(role) {
   };
 }
 
-function signInLimit(limit) {
+function signInLimit(limit, redis, name) {
   return rateLimit({
     windowMs: 60_000,
     limit,
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    ...(redis && { store: redisSignInStore(redis, name, limit) }),
     handler: (_request, _response, next) =>
       next(
         new HttpError(
@@ -43,17 +45,25 @@ function signInLimit(limit) {
   });
 }
 
-export function authRoutes(auth, session) {
+export function authRoutes(auth, session, redis) {
   const router = Router();
-  router.post("/auth/google", signInLimit(30), async (request, response) => {
-    response.json(
-      await auth.signInGoogle(validate(credential, request.body).credential),
-    );
-  });
-  router.post("/auth/demo", signInLimit(5), async (request, response) => {
-    validate(empty, request.body ?? {});
-    response.json(await auth.signInDemo(request.get("Authorization")));
-  });
+  router.post(
+    "/auth/google",
+    signInLimit(30, redis, "auth-google"),
+    async (request, response) => {
+      response.json(
+        await auth.signInGoogle(validate(credential, request.body).credential),
+      );
+    },
+  );
+  router.post(
+    "/auth/demo",
+    signInLimit(5, redis, "auth-demo"),
+    async (request, response) => {
+      validate(empty, request.body ?? {});
+      response.json(await auth.signInDemo(request.get("Authorization")));
+    },
+  );
   router.get("/me", session, (request, response) => {
     response.json({ user: auth.publicUser(request.user) });
   });

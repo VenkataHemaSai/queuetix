@@ -231,7 +231,13 @@ test("T-HOLD-5 200 concurrent requests for a hot seat have exactly one winner", 
   expect(
     results
       .filter((result) => result.status === "rejected")
-      .map((result) => result.reason.code),
+      .map(
+        ({ reason }) =>
+          reason.code ??
+          [reason.name, reason.message, ...(reason.errorLabels ?? [])].join(
+            ": ",
+          ),
+      ),
   ).toEqual(Array(199).fill("SEAT_UNAVAILABLE"));
   await f.clean();
 }, 60_000);

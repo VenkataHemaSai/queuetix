@@ -44,7 +44,7 @@ export function createOpening({
               },
             },
           ],
-          { new: true },
+          { returnDocument: "after", updatePipeline: true },
         ).lean()) ?? (await Event.findById(eventId).lean());
       if (event?.status === "opening") publish(eventId, "queue");
     }

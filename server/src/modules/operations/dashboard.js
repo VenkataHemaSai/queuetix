@@ -43,18 +43,29 @@ function requireOperations(req, _res, next) {
   next();
 }
 
-export function dashboardRoutes({ models, booking, queue, clock, session }) {
+export function dashboardRoutes({
+  models,
+  booking,
+  queue,
+  clock,
+  session,
+  redis,
+}) {
   const { Event, QueueEntry, Pass, Hold, Order } = models;
   const router = Router();
   const access = [session, requireOperations];
   const cache = new Map();
   let checking = false;
   const metricLimit = requestLimit(clock, {
+    redis,
+    name: "operations-metrics",
     limit: 40,
     key: (req) => String(req.user._id),
     message: "Too many dashboard requests. Try again shortly.",
   });
   const checkLimit = requestLimit(clock, {
+    redis,
+    name: "operations-integrity",
     limit: 1,
     key: (req) => String(req.event._id),
     windowMs: 30_000,

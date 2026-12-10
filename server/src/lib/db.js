@@ -10,8 +10,8 @@ export async function connectMongo(uri, options = {}) {
   const connection = mongoose.createConnection(uri, {
     serverSelectionTimeoutMS: 6000,
     connectTimeoutMS: 3000,
-    socketTimeoutMS: 3000,
-    timeoutMS: 2500,
+    socketTimeoutMS: 2500,
+    waitQueueTimeoutMS: 2500,
     maxPoolSize: 10,
     ...options,
   });

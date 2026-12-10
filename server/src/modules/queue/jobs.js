@@ -1,5 +1,5 @@
-export function startQueueJobs(runtime, reportFailure) {
-  let running = false;
+export function startQueueJobs(runtime, reportFailure, canRun = () => true) {
+  let running;
   let stopped = false;
   let nextSweep = performance.now() + 5000;
 
@@ -15,9 +15,7 @@ export function startQueueJobs(runtime, reportFailure) {
     }
   }
 
-  const timer = setInterval(async () => {
-    if (running || stopped) return;
-    running = true;
+  async function cycle() {
     try {
       if (performance.now() >= nextSweep) {
         nextSweep = performance.now() + 5000;
@@ -25,12 +23,17 @@ export function startQueueJobs(runtime, reportFailure) {
       }
       if (!stopped) await run("queue tick", () => runtime.tick(reportFailure));
     } finally {
-      running = false;
+      running = undefined;
     }
+  }
+  const timer = setInterval(() => {
+    if (running || stopped || !canRun()) return;
+    running = cycle();
   }, 1000).unref();
 
   return () => {
     stopped = true;
     clearInterval(timer);
+    return running;
   };
 }
