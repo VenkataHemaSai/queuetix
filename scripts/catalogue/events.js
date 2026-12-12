@@ -1,0 +1,531 @@
+// Prices are in rupees, ordered from the lowest to the highest tier.
+export const catalogue = [
+  {
+    key: "afterglow",
+    title: "Afterglow at the Foundry",
+    category: "music",
+    city: "Bengaluru",
+    venue: "Copper Yard",
+    time: "19:30",
+    days: 6,
+    saleDays: 0,
+    featured: true,
+    prices: [899, 1499, 2299],
+    tags: ["indie rock", "live band"],
+    description:
+      "Three Bengaluru bands trade fuzz guitars and synth hooks before a shared encore. Doors open an hour early for a courtyard record swap.",
+    photos: [
+      {
+        id: 1749822,
+        alt: "Band silhouetted against red and green stage lights",
+      },
+      {
+        id: 1105666,
+        alt: "Audience beneath warm amber stage lights",
+      },
+    ],
+  },
+  {
+    key: "last-tram",
+    title: "The Last Tram Home",
+    category: "movies",
+    city: "Kolkata",
+    venue: "Moonrise Picture House",
+    time: "18:45",
+    days: 4,
+    saleDays: 0,
+    featured: false,
+    prices: [180, 260, 390],
+    tags: ["Bengali", "drama"],
+    description:
+      "A conductor finds a suitcase on his final run across the city. This Bengali mystery screens with English subtitles and a short introduction to its sound design.",
+    photos: [
+      {
+        id: 436413,
+        alt: "Neon cinema marquee at night",
+      },
+    ],
+  },
+  {
+    key: "baseline",
+    title: "Baseline Invitational",
+    category: "sports",
+    city: "Hyderabad",
+    venue: "Marigold Tennis Club",
+    time: "16:00",
+    days: 9,
+    saleDays: 0,
+    featured: false,
+    prices: [350, 600, 950],
+    tags: ["tennis", "doubles"],
+    description:
+      "Eight mixed doubles pairs play a fast-four knockout on the clay courts. One ticket covers the semifinals and the floodlit final from the west stand.",
+    photos: [
+      {
+        id: 209977,
+        alt: "Racket and ball on an orange clay court",
+      },
+    ],
+  },
+  {
+    key: "coast",
+    title: "Salt Road to Gokarna",
+    category: "travel",
+    city: "Mangaluru",
+    venue: "Harbour Lane Coach Bay",
+    time: "06:30",
+    days: 7,
+    saleDays: 0,
+    featured: true,
+    prices: [849],
+    tags: ["coastal drive", "day trip"],
+    description:
+      "Follow the coast north for a guided beach walk and a stop at a fishing harbour. The same reserved coach seat covers both legs of the day trip. Lunch is separate.",
+    photos: [
+      {
+        id: 386148,
+        alt: "Waves breaking along a sandy shore",
+      },
+      {
+        id: 1173777,
+        alt: "Curving road through dense green trees",
+      },
+    ],
+  },
+  {
+    key: "deadline",
+    title: "Deadline Moved to Monday",
+    category: "comedy",
+    city: "Gurugram",
+    venue: "The Side Door Studio",
+    time: "20:00",
+    days: 5,
+    saleDays: 0,
+    featured: false,
+    prices: [399, 599, 899],
+    tags: ["stand-up", "Hinglish"],
+    description:
+      "Four comics unpack office group chats, rent negotiations and the perils of a family video call. This 80-minute Hinglish set includes an audience question round.",
+    photos: [
+      {
+        id: 164879,
+        alt: "Blue-lit microphone with soft lights behind it",
+      },
+    ],
+  },
+  {
+    key: "clay",
+    title: "Pinch Pots and Chai",
+    category: "workshops",
+    city: "Jaipur",
+    venue: "Ochre Lane Atelier",
+    time: "10:30",
+    days: 8,
+    saleDays: 0,
+    featured: false,
+    prices: [750, 950, 1250],
+    tags: ["ceramics", "hand building"],
+    description:
+      "Build two small bowls by hand and try a slip decoration technique. The instructor demonstrates from the stage before a guided practice session with clay and tools included.",
+    photos: [
+      {
+        id: 3817497,
+        alt: "Hands shaping a white ceramic bowl",
+      },
+    ],
+  },
+  {
+    key: "signal",
+    title: "Signal Valley Weekender",
+    category: "festivals",
+    city: "Pune",
+    venue: "Juniper East Grounds",
+    time: "17:00",
+    days: 12,
+    saleDays: 0,
+    featured: true,
+    prices: [999, 1699, 2499],
+    tags: ["electronic", "festival"],
+    description:
+      "An evening of live electronic sets, projection art and regional food stalls. Your ticket reserves a seat facing the main stage for the sunset and closing performances.",
+    photos: [
+      {
+        id: 1190298,
+        alt: "Festival crowd under violet lights and sparks",
+      },
+      {
+        id: 2381596,
+        alt: "Colourful lights across a DJ controller",
+      },
+    ],
+  },
+  {
+    key: "scale",
+    title: "Systems Under Load",
+    category: "conferences",
+    city: "Chennai",
+    venue: "Bayline Forum",
+    time: "09:30",
+    days: 15,
+    saleDays: 0,
+    featured: false,
+    prices: [1200, 1800, 2600],
+    tags: ["engineering", "distributed systems"],
+    description:
+      "Follow one flash sale from the waiting room to the payment ledger. Engineers walk through failure traces, then lead a live incident review and a discussion on recovery.",
+    photos: [
+      {
+        id: 2774556,
+        alt: "Conference audience illuminated by blue stage light",
+      },
+    ],
+  },
+  {
+    key: "night-map",
+    title: "A Map of the Night Sky",
+    category: "movies",
+    city: "Mumbai",
+    venue: "North Pier Cinema",
+    time: "20:15",
+    days: 11,
+    saleDays: 0,
+    featured: true,
+    prices: [220, 320, 480],
+    tags: ["documentary", "astronomy"],
+    description:
+      "An astronomer and a photographer chase clear skies across three continents. The 85-minute documentary pairs long-exposure footage with a live introduction to night photography.",
+    photos: [
+      {
+        id: 360912,
+        alt: "Green aurora above a dark mountain ridge",
+      },
+    ],
+  },
+  {
+    key: "strings",
+    title: "Strings After Sunset",
+    category: "music",
+    city: "Kochi",
+    venue: "Lagoon Chamber Hall",
+    time: "18:30",
+    days: 14,
+    saleDays: 0,
+    featured: false,
+    prices: [550, 900, 1500],
+    tags: ["chamber music", "orchestra"],
+    description:
+      "A chamber ensemble moves from quiet string quartets to new arrangements of Malayalam film melodies. Hear how the players build each arrangement in a short mid-set conversation.",
+    photos: [
+      {
+        id: 2102568,
+        alt: "Conductor leading an orchestra",
+      },
+      {
+        id: 164821,
+        alt: "Close view of a printed orchestral score",
+      },
+    ],
+  },
+  {
+    key: "stage",
+    title: "Four Letters from Fort Road",
+    category: "theatre",
+    city: "Kolkata",
+    venue: "Brick Arch Playhouse",
+    time: "19:00",
+    days: 17,
+    saleDays: 0,
+    featured: false,
+    prices: [250, 450, 700],
+    tags: ["theatre", "English"],
+    description:
+      "Two siblings restoring a family shop uncover four unsigned letters. A small cast brings the street to life with live Foley effects and a revolving shopfront.",
+    photos: [
+      {
+        id: 713149,
+        alt: "Closed red stage curtains above the audience",
+      },
+    ],
+  },
+  {
+    key: "rally",
+    title: "The Twenty-One Point Cup",
+    category: "sports",
+    city: "Bengaluru",
+    venue: "Eastbank Indoor Arena",
+    time: "15:30",
+    days: 18,
+    saleDays: 0,
+    featured: false,
+    prices: [199, 349, 599],
+    tags: ["table tennis", "finals"],
+    description:
+      "Watch the last four clubs battle for the city table tennis cup. The afternoon pass includes singles, doubles and the deciding mixed relay on centre court.",
+    photos: [
+      {
+        id: 976873,
+        alt: "Table tennis bat and white ball on a blue table",
+      },
+    ],
+  },
+  {
+    key: "tea",
+    title: "First Light in the Nilgiris",
+    category: "travel",
+    city: "Coimbatore",
+    venue: "Peacock Road Departure Court",
+    time: "05:45",
+    days: 20,
+    saleDays: 1,
+    featured: false,
+    prices: [1199],
+    tags: ["tea gardens", "coach tour"],
+    description:
+      "Ride up to a hillside tea garden for a guided walk and tasting. The return coach pauses at a valley viewpoint before reaching Coimbatore in the evening.",
+    photos: [
+      {
+        id: 235925,
+        alt: "Workers among green rows of tea bushes",
+      },
+    ],
+  },
+  {
+    key: "improv",
+    title: "The Neighbourhood They Invented",
+    category: "comedy",
+    city: "Hyderabad",
+    venue: "The Paper Lantern Club",
+    time: "19:45",
+    days: 16,
+    saleDays: 2,
+    featured: false,
+    prices: [299, 499, 749],
+    tags: ["improv", "Telugu"],
+    description:
+      "A Telugu and English improv troupe builds a neighbourhood from audience suggestions. Expect invented shopkeepers, surprise visitors and a musical finale.",
+    photos: [
+      {
+        id: 2608517,
+        alt: "A group gathered around a small live performance",
+      },
+    ],
+  },
+  {
+    key: "palette",
+    title: "Colour Without a Brush",
+    category: "workshops",
+    city: "Ahmedabad",
+    venue: "Indigo Steps Studio",
+    time: "11:00",
+    days: 22,
+    saleDays: 3,
+    featured: false,
+    prices: [650, 850, 1100],
+    tags: ["painting", "abstract art"],
+    description:
+      "Explore layers of acrylic colour using palette knives, cards and rollers. Follow a live demonstration and take home two postcard-sized studies. Materials are provided.",
+    photos: [
+      {
+        id: 1269968,
+        alt: "Layers of turquoise, ochre and red paint",
+      },
+      {
+        id: 1109354,
+        alt: "Abstract blue painting with yellow and red strokes",
+      },
+    ],
+  },
+  {
+    key: "campus",
+    title: "Campus Frequency Finals",
+    category: "college",
+    city: "Pune",
+    venue: "Mulberry Campus Bowl",
+    time: "17:30",
+    days: 24,
+    saleDays: 4,
+    featured: false,
+    prices: [149, 249, 399],
+    tags: ["college bands", "battle of bands"],
+    description:
+      "Six student bands perform an original song and a cover in front of a live jury. The evening ends with a collaborative set arranged during rehearsals.",
+    photos: [
+      {
+        id: 167636,
+        alt: "Bright white beams over a crowded concert stage",
+      },
+    ],
+  },
+  {
+    key: "islands",
+    title: "Islands of Sound",
+    category: "festivals",
+    city: "Mumbai",
+    venue: "Saffron Dock Pavilion",
+    time: "16:30",
+    days: 29,
+    saleDays: 6,
+    featured: false,
+    prices: [799, 1299, 1899],
+    tags: ["world music", "percussion"],
+    description:
+      "A waterfront programme of folk percussion, brass and electronic improvisation. Reserve a seat at the pavilion for three collaborations from afternoon through dusk.",
+    photos: [
+      {
+        id: 2263436,
+        alt: "Wide festival stage washed in pink and blue light",
+      },
+    ],
+  },
+  {
+    key: "crossing",
+    title: "Crossing Number Nine",
+    category: "movies",
+    city: "Chennai",
+    venue: "Rain Tree Screens",
+    time: "18:00",
+    days: 26,
+    saleDays: 5,
+    featured: false,
+    prices: [160, 240, 350],
+    tags: ["Tamil", "short films"],
+    description:
+      "Five Tamil short films tell intersecting stories at a railway crossing. The screening includes English subtitles and a conversation with the ensemble after the credits.",
+    photos: [
+      {
+        id: 7991579,
+        alt: "Rows of red seats facing a cinema screen",
+      },
+    ],
+  },
+  {
+    key: "type",
+    title: "Type, Tools and Tomorrow",
+    category: "conferences",
+    city: "Bengaluru",
+    venue: "Lakeview Design Exchange",
+    time: "10:00",
+    days: 31,
+    saleDays: 8,
+    featured: false,
+    prices: [900, 1400, 2000],
+    tags: ["design", "accessibility"],
+    description:
+      "Designers and type makers compare how scripts behave on small screens. Live critiques cover multilingual interfaces, contrast and legible signage in busy public spaces.",
+    photos: [
+      {
+        id: 1181406,
+        alt: "Participants at a design discussion in a bright meeting room",
+      },
+    ],
+  },
+  {
+    key: "kickoff",
+    title: "Five-a-Side After Dark",
+    category: "sports",
+    city: "Kochi",
+    venue: "Canal Park Futsal Court",
+    time: "18:15",
+    days: 33,
+    saleDays: 9,
+    featured: false,
+    prices: [250, 400, 650],
+    tags: ["football", "futsal"],
+    description:
+      "Four neighbourhood clubs play under the lights in a compact five-a-side tournament. A single matchday ticket includes both semifinals and the championship game.",
+    photos: [
+      {
+        id: 3621104,
+        alt: "Orange and black football on green turf",
+      },
+    ],
+  },
+  {
+    key: "tape",
+    title: "Mixtape for Two Cities",
+    category: "music",
+    city: "Delhi",
+    venue: "West Gate Listening Hall",
+    time: "19:00",
+    days: 36,
+    saleDays: 10,
+    featured: false,
+    prices: [499, 850, 1350],
+    tags: ["acoustic", "indie pop"],
+    description:
+      "Two acoustic duos share songs collected on opposite ends of a train journey. Expect stripped-back arrangements, tape loops and stories from the road.",
+    photos: [
+      {
+        id: 1626481,
+        alt: "Cassette tape and headphones on a yellow background",
+      },
+    ],
+  },
+  {
+    key: "dunes",
+    title: "Beyond the Dunes Express",
+    category: "travel",
+    city: "Jaisalmer",
+    venue: "Amber Gate Coach Stand",
+    time: "14:00",
+    days: 39,
+    saleDays: 12,
+    featured: false,
+    prices: [1599],
+    tags: ["desert", "sunset"],
+    description:
+      "A reserved return coach to the desert edge with a guided walk over the dunes. Stay for a sunset picnic and a short introduction to desert ecology before the return trip.",
+    photos: [
+      {
+        id: 1703312,
+        alt: "Silhouettes on a dune beneath the evening sky",
+      },
+    ],
+  },
+  {
+    key: "midnight",
+    title: "The Midnight Rewrite",
+    category: "comedy",
+    city: "Mumbai",
+    venue: "Back Row Social",
+    time: "21:00",
+    days: 40,
+    saleDays: 14,
+    featured: false,
+    prices: [450, 699, 999],
+    tags: ["stand-up", "new material"],
+    description:
+      "Three writers try their newest jokes and revisit one unfinished routine each. At the end of the show the audience picks a premise for an improvised closing set.",
+    photos: [
+      {
+        id: 2101487,
+        alt: "A microphone in a pool of light on a dark stage",
+      },
+    ],
+  },
+  {
+    key: "lens",
+    title: "Small Stories on Film",
+    category: "workshops",
+    city: "Delhi",
+    venue: "Glasshouse Media Lab",
+    time: "10:00",
+    days: 43,
+    saleDays: 15,
+    featured: false,
+    prices: [850, 1200, 1750],
+    tags: ["film making", "storytelling"],
+    description:
+      "Plan a one-minute scene, block a camera move and record clean dialogue with a phone. The session closes with a group screening and feedback from the instructor.",
+    photos: [
+      {
+        id: 1117132,
+        alt: "Camera and clapperboard on a film set",
+      },
+      {
+        id: 1229861,
+        alt: "Editing timeline on a laptop screen",
+      },
+    ],
+  },
+];

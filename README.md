@@ -75,3 +75,5 @@ The release passed **160 server tests and 78 client tests**. In Docker, seven se
 Run `npm test`, `npm run lint`, `npm run format:check`, `npm run build` and `npm audit --omit=dev`. Server tests create disposable MongoDB replica sets. For full distributed coverage, provide a dedicated local Redis instance in `QUEUETIX_TEST_REDIS_URL`. [Integration test setup](docs/background-processing.md)
 
 The existing Vercel and Render deployment can keep Redis disabled and `BACKGROUND_JOBS=legacy`. Free services can sleep. Hosted multi-instance routing, worker capacity, webhook delivery, end-to-end refund reconciliation, physical scanning and dedicated screen-reader testing require separate verification. [Deployment settings, checks and rollback](docs/deployment.md)
+
+[Preview the fictional event catalogue](docs/demo-catalogue.md) with `node scripts/seed.js preview`. The preview uses disposable data and mock payments.

@@ -46,3 +46,20 @@ Set the same `REDIS_URL` and `REDIS_NAMESPACE` across instances using the same M
 After a graceful stop, the next maintenance process can claim ownership. Use stop-before-start for maintenance rollouts. After an unclean termination, verify the old process and its jobs are stopped. Inspect and conditionally delete the matching owner in the application's `qt_runtime` collection with `{ _id: "maintenance", owner: "<verified owner>" }`, then start the replacement. Automatic maintenance failover and hosted multi-instance verification remain outstanding. [Deployment runbook](deployment.md)
 
 The optional BullMQ worker uses the same Redis primary under a separate job prefix. Its health and schedules are independent of the designated API's queue-maintenance ownership. [Worker workflows and Compose topology](background-processing.md)
+
+## Optional Render Key Value with legacy jobs
+
+The catalogue works without Redis. For a single Render API, shared rate limits, presence, caching and notifications can use Redis while the API retains image cleanup and payment reconciliation. No BullMQ worker or Vercel change is required.
+
+Use the same workspace and region as the API. In [Render Key Value](https://render.com/docs/key-value), select `noeviction`, keep external access closed, enable internal authentication and copy the resulting internal URL into the Render API's secret settings.
+
+```dotenv
+REDIS_URL=<authenticated internal connection URL>
+REDIS_NAMESPACE=queuetix-prod
+QUEUE_MAINTENANCE=true
+BACKGROUND_JOBS=legacy
+```
+
+[Render pricing](https://render.com/pricing) lists 25 MB and 50 connections on Free. One API uses two connections. [Free instances](https://render.com/docs/free) are limited to one per workspace and lose all keys on restart. MongoDB retains bookings and queue order. Rate windows reset and presence must refresh. Monitor memory and actual writes because `noeviction` can reject writes even when a ping succeeds. Avoid relying on this tier for durable jobs. API sleep still pauses background work.
+
+Use the stop-before-start procedure above for activation, updates and rollback. An overlapping replacement can fail to claim the MongoDB maintenance lock. If exclusive ownership cannot be ensured, leave Redis disabled. After activation check `/health/redis` for `ready`, `/health/ready` for HTTP 200, then exercise queue entry and SSE reconnection. To revert, drain the owner, remove both Redis variables and restart one legacy API.

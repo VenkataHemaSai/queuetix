@@ -285,21 +285,21 @@ export function createEventService({
       return organizerDetail(event);
     },
 
-    async create(input, organizerId) {
-      return organizerDetail(
-        await Event.create({ ...eventData(input), organizerId }),
-      );
+    async create(input, organizerId, session) {
+      const draft = new Event({ ...eventData(input), organizerId });
+      return organizerDetail(await draft.save({ session }));
     },
 
-    async edit(id, owner, { revision, ...input }) {
+    async edit(id, owner, { revision, ...input }, session) {
       const filter = { _id: id, ...own(owner) };
       const updated = await Event.findOneAndUpdate(
         { ...filter, status: "draft", revision },
         { $set: eventData(input), $inc: { revision: 1 } },
-        { returnDocument: "after", runValidators: true },
+        { returnDocument: "after", runValidators: true, session },
       ).lean();
       if (updated) return organizerDetail(updated);
-      if (!(await Event.exists(filter))) throw notFound();
+      if (!(await Event.exists(filter).session(session ?? null)))
+        throw notFound();
       throw new HttpError(
         409,
         "EVENT_CHANGED",
